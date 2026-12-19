@@ -90,6 +90,18 @@ function M.count(record, steps)
   return open, skipped
 end
 
+local DECIDED = { approved = "approved", sent_back = "sent back to the AI" }
+
+---Where the developer is in a story, in a few words, for the list of stories.
+function M.status(record, steps)
+  if DECIDED[record.status] then
+    return DECIDED[record.status]
+  end
+  local open, skipped = M.count(record, steps)
+  local text = ("%d of %d steps understood"):format(#steps - open - skipped, #steps)
+  return skipped > 0 and ("%s, %d skipped"):format(text, skipped) or text
+end
+
 ---Save which version the developer keeps: "developer" or "ai", and why.
 function M.set_kept(record, step, kept, note)
   local turn = turn_of(record, step)

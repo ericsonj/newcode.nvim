@@ -27,6 +27,23 @@ local function find_stories(root)
   return list
 end
 
+---Title, status and folder of a story, for the list. It only reads.
+---A broken story stays in the list, because opening it says what is wrong.
+local function describe(item)
+  local story_mod, record_mod = require("newcode.story"), require("newcode.record")
+  local story = story_mod.load(item.path)
+  local record = story and record_mod.load(vim.fs.joinpath(item.dir, "record.json"), story)
+  local status = "cannot be opened"
+  if record then
+    -- A swap changes which steps need checks, so it changes what is understood.
+    require("newcode.swap").apply(story, record)
+    status = record_mod.status(record, story_mod.steps(story))
+  end
+  -- An AI writes the title. A line break in it would break the list.
+  local title = story and vim.trim((story.title:gsub("%c+", " "))) or ""
+  return table.concat(title ~= "" and { title, status, item.name } or { item.name, status }, " · ")
+end
+
 local function open_story(root, item)
   require("newcode.setup").enter(root, true)
   local options = require("newcode.config").options
@@ -113,10 +130,14 @@ function M.open()
   if #stories == 1 then
     return open_story(root, stories[1])
   end
+  -- Once for each story: a picker can ask for the text again on every key.
+  for _, item in ipairs(stories) do
+    item.label = describe(item)
+  end
   vim.ui.select(stories, {
     prompt = "Story",
     format_item = function(item)
-      return item.name
+      return item.label
     end,
   }, function(item)
     if item then

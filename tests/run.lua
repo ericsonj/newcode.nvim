@@ -1649,6 +1649,98 @@ test("view: saving a file checks the story again", function()
   eq(1, #vim.fn.getqflist())
   vim.cmd("Newcode")
 end)
+---The lines of the list of stories. With pick, the story with that text opens.
+local function listed(dir, pick)
+  vim.cmd.edit(dir .. "/src/auth/login.ts")
+  local select, lines = vim.ui.select, {}
+  vim.ui.select = function(items, opts, on_choice)
+    local chosen
+    for _, item in ipairs(items) do
+      local line = opts.format_item(item)
+      lines[#lines + 1] = line
+      chosen = pick and line:find(pick, 1, true) and item or chosen
+    end
+    on_choice(chosen)
+  end
+  local ok, err = pcall(vim.cmd, "Newcode")
+  vim.ui.select = select
+  assert(ok, err)
+  return lines
+end
+---A second story in the same project, older than the first one, with its record.
+local function second_story(dir, change, saved)
+  local story = load(dir)
+  story.id, story.title = "second", "Second story"
+  local folder = dir .. "/.newcode/second"
+  if change then
+    change(story)
+  end
+  write(folder .. "/story.json", vim.json.encode(story))
+  vim.uv.fs_utime(folder .. "/story.json", 1000, 1000)
+  if saved then
+    saved = vim.tbl_extend("keep", saved, { version = 1, story = "second", revision = 1, status = "open", steps = vim.empty_dict() })
+    write(folder .. "/record.json", vim.json.encode(saved))
+  end
+  return folder
+end
+local function seen(state)
+  return { state = state, revision = 1 }
+end
+test("list: each story shows its title, its status and its folder, newest first", function()
+  local dir = demo()
+  second_story(dir, nil, { steps = { why = seen("understood"), numbers = seen("understood") } })
+  eq({
+    "Login rate limit · 0 of 6 steps understood · login-rate-limit",
+    "Second story · 2 of 6 steps understood · second",
+  }, listed(dir))
+  eq(false, require("newcode.view").is_open())
+  eq(nil, vim.uv.fs_stat(dir .. "/.newcode/login-rate-limit/record.json")) -- a list only reads
+  listed(dir, "Second story")
+  has(text(vim.api.nvim_tabpage_list_wins(0)[1]), "Step 3 of 6") -- only the second story was started
+  vim.cmd("Newcode")
+end)
+test("list: a skipped step is not understood, and the list says so", function()
+  local dir = demo()
+  second_story(dir, nil, { steps = { why = seen("understood"), numbers = seen("skipped"), remember = seen("skipped") } })
+  eq("Second story · 1 of 6 steps understood, 2 skipped · second", listed(dir)[2])
+end)
+test("list: approved and sent back win over the steps, until the AI revises the story", function()
+  local dir = demo()
+  local steps = { why = seen("understood"), numbers = seen("understood") }
+  second_story(dir, nil, { status = "approved", steps = steps })
+  eq("Second story · approved · second", listed(dir)[2])
+  second_story(dir, nil, { status = "sent_back", steps = steps })
+  eq("Second story · sent back to the AI · second", listed(dir)[2])
+  second_story(dir, function(story)
+    story.revision = 2
+    story.chapters[1].steps[2].revision = 2
+  end)
+  eq("Second story · 1 of 6 steps understood · second", listed(dir)[2])
+end)
+test("list: code you write counts after its checks pass, or when a swap gave it to the AI", function()
+  local dir = demo()
+  local steps = { decide = seen("understood") }
+  second_story(dir, nil, { steps = steps })
+  eq("Second story · 0 of 6 steps understood · second", listed(dir)[2])
+  second_story(dir, nil, { steps = steps, turns = { decide = { passed = true } } })
+  eq("Second story · 1 of 6 steps understood · second", listed(dir)[2])
+  second_story(dir, nil, { steps = steps, swap = { from = { "decide" }, turns = {} } })
+  eq("Second story · 1 of 6 steps understood · second", listed(dir)[2])
+end)
+test("list: a broken story stays in the list, and opening it says why", function()
+  local dir = demo()
+  local folder = second_story(dir, function(story)
+    story.title = "Two\nlines"
+  end)
+  write(folder .. "/record.json", "{")
+  eq("Two lines · cannot be opened · second", listed(dir)[2])
+  write(folder .. "/story.json", "{")
+  vim.uv.fs_utime(folder .. "/story.json", 1000, 1000)
+  notes = {}
+  eq("second · cannot be opened", listed(dir, "second")[2])
+  has(table.concat(notes, "\n"), "not valid JSON")
+  eq(false, require("newcode.view").is_open())
+end)
 test("command: clear messages without a story", function()
   vim.cmd("enew")
   vim.cmd.cd(vim.fn.fnamemodify(vim.fn.tempname(), ":h"))

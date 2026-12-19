@@ -20,6 +20,7 @@ Works today:
 - Swap: choose other code to write, and the AI writes the old part.
 - A map of the change. It opens by itself when more than 10 files change.
 - Remembers what you understood, skipped and what failed, in a private `record.json`.
+- Several stories in one project: the list shows the title, the status and the folder of each one, newest first.
 
 Copilot is not paused during your turn. Do not accept its suggestion if you want to practice.
 

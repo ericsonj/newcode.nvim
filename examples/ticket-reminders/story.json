@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "id": "ticket-reminders",
+  "revision": 1,
+  "title": "Remind agents of open tickets",
+  "base": "3f2a91c",
+  "overview": {
+    "summary": "Open tickets could wait for weeks, and nobody noticed. Now the agent gets a mail when a ticket waits 3 days without news. If nothing happens, another mail comes every 3 days, not every day.",
+    "decisions": [
+      { "title": "The rule has its own class", "why": "You can test it without mails and without a database." },
+      { "title": "First the mail, then the save", "why": "If the save fails, the agent gets the mail twice. In the other order, a mail could be lost and nobody would know." }
+    ],
+    "watch_out": ["Weekends count. A ticket from Friday gets its reminder on Monday.", "All tickets are read in each run. With many tickets this needs a query."],
+    "map": {
+      "nodes": [
+        { "id": "test", "label": "SendRemindersTest", "step": "proof" },
+        { "id": "run", "label": "SendReminders::run()", "step": "send" },
+        { "id": "policy", "label": "needsReminder()", "step": "decide" },
+        { "id": "ticket", "label": "Ticket", "step": "remember" },
+        { "id": "mailer", "label": "Mailer" },
+        { "id": "repository", "label": "TicketRepository" }
+      ],
+      "edges": [["test", "run"], ["run", "mailer"], ["run", "policy"], ["run", "repository"], ["policy", "ticket"]]
+    }
+  },
+  "chapters": [
+    {
+      "id": "main",
+      "title": "Remind agents of open tickets",
+      "steps": [
+        {
+          "id": "why",
+          "revision": 1,
+          "title": "Why we need reminders",
+          "text": "A ticket has a date of its last change, but nothing looks at it. An agent who forgets a ticket gets no signal.",
+          "code": []
+        },
+        {
+          "id": "remember",
+          "revision": 1,
+          "title": "Remember the last reminder",
+          "text": "The ticket gets a new date, `remindedAt`. It is `null` until the first reminder. Without it, we would send the same mail in every run.",
+          "code": [{ "file": "src/Ticket.php", "from": "        public ?\\DateTimeImmutable $remindedAt = null," }]
+        },
+        {
+          "id": "decide",
+          "revision": 1,
+          "title": "Decide who gets a mail",
+          "text": "This rule decides between a useful mail and spam, so you write it. The wait is a constant, `WAIT_DAYS`.",
+          "code": [
+            {
+              "file": "src/ReminderPolicy.php",
+              "from": "    public function needsReminder(Ticket $ticket, \\DateTimeImmutable $now): bool\n    {",
+              "to": "    }"
+            },
+            { "file": "src/ReminderPolicy.php" }
+          ],
+          "your_turn": {
+            "goal": "Return true when the ticket is open and `WAIT_DAYS` have passed since the last contact. The last contact is `updatedAt` or `remindedAt`, whichever is later.",
+            "stub": "        throw new \\LogicException('newcode: your turn');",
+            "hints": [
+              "Find the date of the last contact first. Remember that `remindedAt` can be null.",
+              "Dates can be compared with `<` and `<=`, and `max()` works with them too. `$now->modify('-3 days')` gives a date in the past."
+            ],
+            "solution": [
+              "        $limit = $now->modify('-' . self::WAIT_DAYS . ' days');",
+              "        $lastContact = max($ticket->updatedAt, $ticket->remindedAt ?? $ticket->updatedAt);",
+              "",
+              "        return $ticket->isOpen && $lastContact <= $limit;"
+            ],
+            "gaps": [
+              { "find": "self::WAIT_DAYS", "ask": "How long do we wait?" },
+              { "find": "$ticket->remindedAt ?? $ticket->updatedAt", "ask": "And if there was no reminder yet?" },
+              { "find": "<= $limit", "ask": "Is it time when exactly 3 days have passed?" }
+            ],
+            "compare": "The AI version uses `max()` to get one date, so there is only one comparison. The cost: you must know that `max()` works with dates.",
+            "checks": {
+              "file": "tests/ReminderPolicyTest.php",
+              "tests": [
+                "testRemindsAfterThreeDays",
+                "testWaitsUntilThreeDaysHavePassed",
+                "testNeverRemindsAboutAClosedTicket",
+                "testDoesNotRemindAgainTheNextDay"
+              ]
+            }
+          }
+        },
+        {
+          "id": "send",
+          "revision": 1,
+          "title": "Send the mail and save the date",
+          "rule": "data",
+          "text": "`run()` asks the policy for each ticket. It sends the mail, and only then saves `remindedAt`. It returns how many mails were sent, so a command can show it.",
+          "concept": { "title": "At least once", "text": "Two systems, mail and database, can not change in one single action. So you choose what can go wrong: a mail twice, or a mail never. Here, twice is the smaller problem." },
+          "code": [{ "file": "src/SendReminders.php" }],
+          "question": {
+            "ask": "The mail is sent, and then the database fails. What happens in the next run, and why is the other order worse?",
+            "ideas": [
+              { "id": "twice", "text": "The agent gets the same mail again." },
+              { "id": "lost", "text": "In the other order the date could be saved without a mail, so the reminder would be lost." }
+            ]
+          }
+        },
+        {
+          "id": "proof",
+          "revision": 1,
+          "title": "Prove it works",
+          "text": "Four tests check the limits of the rule. One more test runs everything on two days, and expects only one mail.",
+          "code": [{ "file": "tests/ReminderPolicyTest.php" }, { "file": "tests/SendRemindersTest.php" }]
+        }
+      ],
+      "details": []
+    }
+  ],
+  "final_question": {
+    "ask": "An open ticket has no news for 7 days, and the job runs every morning. What does the agent get?",
+    "ideas": [
+      { "id": "first", "text": "A mail after 3 days.", "step": "decide" },
+      { "id": "again", "text": "Another mail 3 days later, not every day.", "step": "decide" },
+      { "id": "memory", "text": "The ticket remembers the last reminder, and that makes it possible.", "step": "remember" }
+    ]
+  },
+  "follow_ups": ["Do not count weekends."]
+}

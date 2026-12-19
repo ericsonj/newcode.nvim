@@ -1,0 +1,568 @@
+-- Text of the story panel. Pure: it builds lines, the view shows them.
+local help = require("newcode.help")
+local record_mod = require("newcode.record")
+local talk = require("newcode.talk")
+
+local M = {}
+
+local icons = {
+  todo = { "○", "NewcodeMuted" },
+  understood = { "✓", "NewcodeDone" },
+  skipped = { "○", "NewcodeWarn" },
+  changed = { "↻", "NewcodeWarn" },
+  running = { "…", "NewcodeMuted" },
+  pass = { "✓", "NewcodeDone" },
+  fail = { "✗", "NewcodeFail" },
+  missing = { "?", "NewcodeWarn" },
+}
+
+---@class newcode.Page
+local Page = {}
+Page.__index = Page
+
+---Add a line from { text, highlight } parts. `code` in text gets its own color.
+function Page:add(parts, target)
+  local line, row = "", #self.lines
+  for _, part in ipairs(type(parts) == "string" and { { parts } } or parts) do
+    local plain = part.raw
+    for i, piece in ipairs(plain and { part[1] } or vim.split(part[1], "`", { plain = true })) do
+      local hl = (not plain and i % 2 == 0) and "NewcodeCode" or part[2] or "NewcodeText"
+      if piece ~= "" then
+        self.marks[#self.marks + 1] = { row = row, from = #line, to = #line + #piece, hl = hl }
+      end
+      line = line .. piece
+    end
+  end
+  self.lines[#self.lines + 1] = line
+  self.targets[#self.lines] = target
+end
+
+function Page:text(text, hl, target)
+  for line in vim.gsplit(text, "\n", { plain = true }) do
+    self:add({ { line, hl } }, target)
+  end
+end
+
+function Page:blank()
+  if self.lines[#self.lines] ~= "" then
+    self:add("")
+  end
+end
+
+function Page:heading(text)
+  self:blank()
+  self:add({ { text, "NewcodeHeading" } })
+end
+
+---A line that does something when you press <cr> on it.
+local function action(page, text, target)
+  page:add({ { "→ ", "NewcodeKey" }, { text, "NewcodeStrong", raw = true } }, target)
+  page.first_action, page.last_action = page.first_action or #page.lines, #page.lines
+end
+
+local function step_list(page, state)
+  local number, only = 0, #state.story.chapters == 1
+  local at = state.pages[state.index]
+  for c, chapter in ipairs(state.story.chapters) do
+    local open = only or at.chapter == c
+    local done = 0
+    for _, step in ipairs(chapter.steps) do
+      done = done + (record_mod.state(state.record, step) == "understood" and 1 or 0)
+    end
+    if not only then
+      local count = #chapter.steps == 0 and "details only" or ("%d of %d"):format(done, #chapter.steps)
+      page:add({ { ("%d. %s  "):format(c, chapter.title), open and "NewcodeTitle" or nil }, { count, "NewcodeMuted" } }, {
+        chapter = c,
+      })
+    end
+    for _, step in ipairs(chapter.steps) do
+      number = number + 1
+      if open then
+        local current = at.step == step
+        local look = record_mod.look(state.record, step)
+        local icon = icons[look] or icons.todo
+        local owner = record_mod.owner(state.record, step)
+        page:add({
+          { current and "▶ " or "  ", "NewcodeCurrent" },
+          { icon[1] .. " ", icon[2] },
+          { ("%d  %s"):format(number, step.title), current and "NewcodeCurrent" or nil },
+          { owner and "  " .. owner or "", "NewcodeYou" },
+          { look == "skipped" and "  skipped" or "", "NewcodeWarn" },
+        }, { step = step })
+        if current then
+          page.cursor = #page.lines
+        end
+      end
+    end
+    local details = chapter.details or {}
+    if open and #details > 0 then
+      local shown = state.details[c]
+      local label = ("  %s %d detail%s, optional"):format(shown and "-" or "+", #details, #details == 1 and "" or "s")
+      page:add({ { label, "NewcodeMuted" } }, { details = c })
+      for _, detail in ipairs(shown and details or {}) do
+        page:add({ { "      " .. detail.summary, "NewcodeMuted" } }, { code = detail.code[1] })
+      end
+    end
+  end
+end
+
+---The end of the story, always visible, so the way is clear from the start.
+local function ending(page, state)
+  for i, entry in ipairs(state.pages) do
+    local title, done
+    if entry.kind == "final" then
+      title, done = "Final question", state.record.final_question ~= nil
+    elseif entry.kind == "approve" then
+      title, done = "Approve", state.record.status == "approved"
+    end
+    if title then
+      local current, icon = i == state.index, icons[done and "understood" or "todo"]
+      page:add({
+        { current and "▶ " or "  ", "NewcodeCurrent" },
+        { icon[1] .. " ", icon[2] },
+        { title, current and "NewcodeCurrent" or nil },
+      }, { page = i })
+      if current then
+        page.cursor = #page.lines
+      end
+    end
+  end
+end
+
+---A question of the AI, the answer, and what is missing in it.
+local function dialog(page, state, at)
+  local question, entry = talk.question(state, at), talk.answer(state, at)
+  if not entry then
+    if at.step and state.keys.reply then
+      page:add({ { state.keys.reply, "NewcodeKey", raw = true }, { "  answer in your own words", "NewcodeMuted" } })
+    end
+    return
+  end
+  page:blank()
+  page:add({ { "You", "NewcodeYou" } })
+  page:text(entry.answer)
+  page:blank()
+  if state.waiting[entry] then
+    return page:add({ { "… the AI reads your answer", "NewcodeMuted" } })
+  end
+  local found = entry.ideas_found or {}
+  local by_hand = entry.compared_by == "developer"
+  if state.errors[entry] then
+    page:add({ { "The AI did not answer: " .. state.errors[entry], "NewcodeWarn", raw = true } })
+  end
+  if by_hand then
+    page:add({ { "Compare it yourself. <cr> marks an idea that you had:", "NewcodeMuted", raw = true } })
+  else
+    page:add({ { "AI", "NewcodeHeading" } })
+    page:add(("You have %d of %d main ideas."):format(#found, #question.ideas))
+  end
+  for _, idea in ipairs(question.ideas) do
+    local has = vim.list_contains(found, idea.id)
+    local icon = icons[has and "understood" or "todo"]
+    if has or by_hand then
+      page:add({ { icon[1] .. " ", icon[2] }, { idea.text } }, by_hand and { idea = idea.id, entry = entry } or nil)
+    else
+      -- Never reveal a missing idea, only where it is.
+      local number = idea.step and state.number(idea.step)
+      local where = number and (" Read step %d again."):format(number) or ""
+      page:add({ { "○ ", "NewcodeWarn" }, { "One idea is missing." .. where, "NewcodeWarn" } }, number and { page = number + 1 } or nil)
+    end
+  end
+  if entry.feedback and entry.feedback ~= "" then
+    page:blank()
+    page:text(entry.feedback)
+  end
+end
+
+---Questions of the developer, with the answers of the AI.
+local function asked(page, state, at)
+  local list = talk.asked(state, at)
+  if #list == 0 then
+    return
+  end
+  page:heading("You asked")
+  for i, entry in ipairs(list) do
+    if i > 1 then
+      page:blank()
+    end
+    page.ask = { #page.lines + 1 }
+    page:text(entry.ask, "NewcodeYou")
+    if state.waiting[entry] then
+      page:add({ { "… the AI reads the code", "NewcodeMuted" } })
+    elseif entry.answer then
+      page:text(entry.answer)
+    else
+      local why = state.errors[entry] or "no answer yet"
+      page:add({ { why .. ". <cr> asks again", "NewcodeWarn", raw = true } }, { retry = entry })
+    end
+    page.ask[2] = #page.lines
+  end
+end
+
+local function final_page(page, state, at)
+  page:add({ { "Final question, in your own words", "NewcodeMuted" } })
+  page:blank()
+  page:text(talk.question(state, at).ask, "NewcodeTitle")
+  page:blank()
+  dialog(page, state, at)
+  local entry = talk.answer(state, at)
+  if entry and entry.ai_is_wrong then
+    page:heading("Your note: the AI is wrong")
+    page:text(entry.ai_is_wrong)
+  end
+  page:blank()
+  if not entry then
+    action(page, "Answer", { act = "reply" })
+  elseif not state.waiting[entry] then
+    action(page, "Change my answer", { act = "reply" })
+    if entry.compared_by == "ai" then
+      action(page, "The AI is wrong, add a note", { act = "note" })
+    end
+  end
+  action(page, "Go to approve", { act = "next" })
+  page:add({ { "This never blocks you. Your answer goes in the record.", "NewcodeMuted" } })
+end
+
+local function row(page, name, value, hl)
+  page:add({ { name .. (" "):rep(math.max(1, 16 - #name)), "NewcodeMuted" }, { value, hl } })
+end
+
+local function approve_page(page, state)
+  local record, open = state.record, talk.open_steps(state)
+  local steps = state.steps
+  if record.status == "approved" then
+    page:add({ { "You approved this change", "NewcodeDone" } })
+    page:text((record.approved_at or ""):gsub("T.*", ""), "NewcodeMuted")
+  elseif #open == 0 then
+    page:add({ { "You know this change. Approve it?", "NewcodeTitle" } })
+  else
+    page:add({ { ("Approve with %d step%s not understood?"):format(#open, #open == 1 and "" or "s"), "NewcodeTitle" } })
+  end
+  page:blank()
+  page:text(state.story.overview.summary)
+
+  page:heading("The record will say")
+  row(page, "Main steps", ("%d of %d understood"):format(#steps - #open, #steps), #open == 0 and "NewcodeDone" or "NewcodeWarn")
+  for _, item in ipairs(open) do
+    page:add({ { ("  %d  %s: %s"):format(item.number, item.step.title, item.reason), "NewcodeWarn" } }, { page = item.index })
+  end
+  for _, step in ipairs(steps) do
+    if step.your_turn then
+      local turn = record.turns[step.id]
+      local runs = turn and tonumber(turn.failed_runs) or 0
+      local value = not turn and "nothing written or checked yet"
+        or ("%s, help: %s, %d failed run%s"):format(
+          turn.written_by == "ai" and "written by the AI" or "written by you",
+          turn.help == "body" and "none" or turn.help or "none",
+          runs,
+          runs == 1 and "" or "s"
+        )
+      row(page, "Your turn", value, turn and turn.passed and turn.written_by ~= "ai" and "NewcodeDone" or "NewcodeWarn")
+      if turn and turn.kept then
+        row(page, "", kept_words[turn.kept])
+      end
+    end
+  end
+  local answered, total = talk.count(state)
+  if total > 0 then
+    row(page, "Questions", ("%d of %d answered"):format(answered, total), answered == total and "NewcodeDone" or "NewcodeWarn")
+  end
+  local final = state.story.final_question
+  if final then
+    local entry = record.final_question
+    local value = entry and ("%d of %d ideas"):format(#(entry.ideas_found or {}), #final.ideas) or "not answered"
+    row(page, "Final question", value, entry and "NewcodeDone" or "NewcodeWarn")
+  end
+  if #state.problems > 0 then
+    row(page, "Not explained", ("%d, see :Newcode check"):format(#state.problems), "NewcodeFail")
+  end
+  if #(state.story.follow_ups or {}) > 0 then
+    page:heading("Follow-up, not in this change")
+    for _, text in ipairs(state.story.follow_ups) do
+      page:text(text)
+    end
+  end
+
+  page:blank()
+  if open[1] then
+    action(page, ("Read step %d"):format(open[1].number), { page = open[1].index })
+  end
+  local files = #state.unstaged
+  local anyway = (#open > 0 or #state.problems > 0) and " anyway" or ""
+  if files > 0 then
+    action(page, ("Approve%s, and stage %d file%s in git"):format(anyway, files, files == 1 and "" or "s"), { act = "approve_stage" })
+  end
+  action(page, ("Approve%s%s"):format(anyway, files > 0 and ", without git" or ""), { act = "approve" })
+  action(page, "Send back to the AI", { act = "send_back" })
+  action(page, "Not now", { act = "close" })
+end
+
+local function overview(page, state)
+  local record = state.record
+  if record.status == "approved" then
+    page:add({ { "Approved on " .. (record.approved_at or ""):gsub("T.*", ""), "NewcodeDone" } })
+    page:blank()
+  elseif record.status == "sent_back" then
+    page:add({ { "Sent back. Waiting for a new version from the AI.", "NewcodeWarn" } })
+    page:blank()
+  end
+  local view = state.story.overview
+  page:add({ { "The global view", "NewcodeTitle" } })
+  page:blank()
+  page:text(view.summary)
+  if #(view.decisions or {}) > 0 then
+    page:heading("Decisions")
+    for _, decision in ipairs(view.decisions) do
+      page:add({ { decision.title, "NewcodeStrong" } })
+      page:text(decision.why)
+    end
+  end
+  if #(view.watch_out or {}) > 0 then
+    page:heading("Watch out")
+    for _, text in ipairs(view.watch_out) do
+      page:text(text)
+    end
+  end
+  if #state.problems > 0 then
+    page:heading(("Problems in this story: %d"):format(#state.problems))
+    for _, problem in ipairs(state.problems) do
+      page:add({ { problem.text, "NewcodeWarn", raw = true } }, problem.file and { problem = problem } or nil)
+    end
+  end
+end
+
+local kept_words = { developer = "You kept your version.", ai = "You took the AI version." }
+
+---Your version and the AI version, after your checks pass.
+local function compare(page, state, step, turn)
+  if not state.compare then
+    local text = kept_words[turn.kept]
+    if text then
+      page:add({ { text, "NewcodeMuted" }, { turn.note and " " .. turn.note or "", "NewcodeMuted" } })
+    elseif state.keys.compare then
+      page:add({ { state.keys.compare, "NewcodeKey", raw = true }, { "  compare with the AI version", "NewcodeMuted" } })
+    end
+    return
+  end
+  page:heading("Compare with the AI version")
+  page.compare = { #page.lines }
+  if state.compare.same then
+    page:text("It is the same as yours.")
+    action(page, "Close", { act = "compare_close" })
+  else
+    page:text("Both pass the checks. Below your code you see the AI version.")
+    if step.your_turn.compare then
+      page:blank()
+      page:text(step.your_turn.compare)
+    end
+    page:blank()
+    action(page, "Keep mine", { act = "keep" })
+    action(page, "Take the AI version", { act = "take" })
+    if state.agent then
+      action(page, "Discuss it first", { act = "ask" })
+    end
+  end
+  page.compare[2] = #page.lines
+end
+
+local function set_up(page, state)
+  if state.can_allow() then
+    action(page, "See the commands of this project and allow them", { act = "allow" })
+  else
+    action(page, "Show a prompt for your AI agent to set up the tests", { act = "setup" })
+  end
+end
+
+local function checks(page, state, step)
+  local run = state.checks(step)
+  if not run then
+    page:add({ { "This step has no checks. Nothing verifies your code.", "NewcodeWarn" } })
+    if not state.can_verify(step) then
+      set_up(page, state)
+    end
+    return
+  end
+  page:heading("Checks")
+  for _, item in ipairs(run.items) do
+    local icon = icons[item.state]
+    page:add({ { icon[1] .. " ", icon[2] }, { item.name, raw = true } }, { output = step })
+    if item.state == "fail" and item.expected and item.actual then
+      page:add({ { ("  expected %s, got %s"):format(item.expected, item.actual), "NewcodeMuted", raw = true } })
+    elseif item.state == "fail" and item.message and item.message ~= "" then
+      page:add({ { "  " .. item.message, "NewcodeMuted", raw = true } })
+    elseif item.state == "missing" then
+      page:add({ { "  this test did not run", "NewcodeMuted" } })
+    end
+  end
+  local keys = state.keys
+  local skip = keys.skip and (", or skip with " .. keys.skip) or ""
+  if run.error then
+    page:add({ { run.error, "NewcodeWarn", raw = true } })
+    if run.no_command then
+      set_up(page, state)
+    end
+    if run.output then
+      page:add({ { "<cr> on a check shows the output.", "NewcodeMuted", raw = true } })
+    end
+  elseif run.state == "todo" then
+    page:add({ { "Write your part and save the file to run them.", "NewcodeMuted" } })
+  elseif run.state == "fail" then
+    page:add({ { "Fix your code and save" .. skip .. ". <cr> on a check shows the output.", "NewcodeMuted", raw = true } })
+  elseif run.state == "pass" and keys.done then
+    page:add({ { "All checks pass. Press " .. keys.done .. ".", "NewcodeDone", raw = true } })
+  end
+  local turn = state.record.turns[step.id]
+  if turn and turn.passed and turn.written_by ~= "ai" then
+    compare(page, state, step, turn)
+  end
+end
+
+---Help used so far, and what the next help does.
+local function ladder(page, state, step)
+  local turn = state.record.turns[step.id]
+  local rung, hints = help.used(turn)
+  page:heading("Help")
+  for i = 1, hints do
+    page:text(("Hint %d: %s"):format(i, step.your_turn.hints[i] or ""))
+  end
+  if rung == "gaps" then
+    for _, gap in ipairs(help.gaps(step.your_turn)) do
+      page:add({ { gap.mark .. "  ", "NewcodeWarn", raw = true }, { gap.ask } })
+    end
+    page:add({ { "<Tab> jumps to the next gap.", "NewcodeMuted", raw = true } })
+  elseif rung == "ai" then
+    page:add({ { "The AI wrote this step.", "NewcodeWarn" } })
+  end
+  local more = help.next(step, turn)
+  if more and state.keys.help and not (turn and turn.passed) then
+    page:add({ { state.keys.help, "NewcodeKey", raw = true }, { "  " .. more.text .. ".", "NewcodeMuted" } })
+  end
+end
+
+local function step_page(page, state, step)
+  page:add({ { step.title, "NewcodeTitle" } })
+  if record_mod.state(state.record, step) == "changed" then
+    page:add({ { "The AI changed this step. Read it again.", "NewcodeWarn" } })
+  end
+  page:blank()
+  page:text(step.text)
+  if step.turn_before and not step.your_turn then
+    page:blank()
+    page:add({ { "You swapped this turn, so the AI wrote this part.", "NewcodeWarn" } })
+  end
+  if step.concept then
+    page:heading("Concept: " .. step.concept.title)
+    page:text(step.concept.text)
+  end
+  if step.your_turn then
+    page:heading("Your turn")
+    page:text(step.your_turn.goal)
+    checks(page, state, step)
+    ladder(page, state, step)
+  end
+  local at = state.pages[state.index]
+  if step.question then
+    page:heading("Question")
+    page.reply = { #page.lines }
+    page:text(step.question.ask)
+    dialog(page, state, at)
+    page.reply[2] = #page.lines
+  end
+  asked(page, state, at)
+  if #step.code > 0 then
+    page:heading("Code")
+    for _, place in ipairs(state.places(step)) do
+      page:add({ { place.label, place.error and "NewcodeWarn" or "NewcodePath", raw = true } }, { code = place.entry })
+    end
+  end
+end
+
+---Short summary when no step is open, or nil.
+function M.finished(state)
+  local open, skipped = record_mod.count(state.record, state.steps)
+  local total = #state.steps
+  if open > 0 then
+    return nil
+  elseif skipped > 0 then
+    return { ("  %d understood, %d skipped"):format(total - skipped, skipped), "NewcodeWarn" }
+  end
+  return { ("  ✓ all %d understood"):format(total), "NewcodeDone" }
+end
+
+local function position(state, at)
+  if at.step then
+    return ("Step %d of %d"):format(state.index - 1, #state.steps)
+  end
+  return ({ overview = "Start here", final = "Final question", approve = "Last page" })[at.kind]
+end
+
+---The keys, two in each line.
+local function footer(page, state, at, width)
+  local keys = state.keys
+  local list = { { keys.next, "next" }, { keys.prev, "previous" } }
+  if at.step then
+    vim.list_extend(list, { { keys.done, "understood" }, { keys.skip, "skip" }, { keys.undo, "open again" } })
+    if state.agent then
+      list[#list + 1] = { keys.swap, "write this code" }
+    end
+  end
+  if talk.question(state, at) then
+    list[#list + 1] = { keys.reply, "answer" }
+  end
+  if at.kind ~= "approve" then
+    list[#list + 1] = { state.agent and keys.ask, "ask the AI" }
+  end
+  list[#list + 1] = { state.story.overview.map and keys.map, "map" }
+  list = vim.tbl_filter(function(key)
+    return key[1]
+  end, list)
+  page:blank()
+  page:add({ { ("─"):rep(width), "NewcodeMuted" } })
+  local half = math.floor(width / 2)
+  for i = 1, #list, 2 do
+    local left, right = list[i], list[i + 1]
+    local gap = (" "):rep(math.max(2, half - #left[1] - #left[2] - 1))
+    page:add({
+      { left[1], "NewcodeKey", raw = true },
+      { " " .. left[2] .. (right and gap or ""), "NewcodeMuted" },
+      { right and right[1] or "", "NewcodeKey", raw = true },
+      { right and " " .. right[2] or "", "NewcodeMuted" },
+    })
+  end
+end
+
+---@return table page lines, marks, targets (by line number), cursor, first_action,
+--- last_action, and the first and last line of the parts `reply`, `ask`, `compare`
+function M.build(state, width)
+  local page = setmetatable({ lines = {}, marks = {}, targets = {}, cursor = 1 }, Page)
+  local at = state.pages[state.index]
+  page:add({ { state.story.title, "NewcodeHeading" } })
+  page:add({ { position(state, at), "NewcodeMuted" }, M.finished(state) or { "" } })
+  if state.preparing then
+    page:add({ { "… the AI prepares your new turn", "NewcodeWarn" } })
+  end
+  page:blank()
+  step_list(page, state)
+  ending(page, state)
+  page:add({ { ("─"):rep(width), "NewcodeMuted" } })
+  if at.step then
+    if #state.problems > 0 then
+      local count = #state.problems
+      page:add({ { ("%d problem%s in this story. See :Newcode check"):format(count, count == 1 and "" or "s"), "NewcodeWarn" } })
+      page:blank()
+    end
+    step_page(page, state, at.step)
+  elseif at.kind == "final" then
+    final_page(page, state, at)
+    asked(page, state, at)
+  elseif at.kind == "approve" then
+    approve_page(page, state)
+  else
+    overview(page, state)
+    asked(page, state, at)
+  end
+  footer(page, state, at, width)
+  return page
+end
+
+return M

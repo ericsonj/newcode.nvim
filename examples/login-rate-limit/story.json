@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "id": "login-rate-limit",
+  "revision": 1,
+  "title": "Login rate limit",
+  "base": "3f2a91c",
+  "overview": {
+    "summary": "Anyone could guess passwords forever. Now, after 5 wrong passwords in a minute, the same person from the same IP gets a 429 answer. The password is not even checked.",
+    "decisions": [
+      { "title": "The key is IP plus email", "why": "One person's typos do not lock out a whole office that shares an IP." },
+      { "title": "The count lives in memory", "why": "No new service to run. The cost: each server counts alone." }
+    ],
+    "watch_out": ["With two servers, an attacker gets 10 tries per minute, not 5."],
+    "map": {
+      "nodes": [
+        { "id": "test", "label": "login.test.ts", "step": "prove-it" },
+        { "id": "login", "label": "login()", "step": "check-first" },
+        { "id": "record", "label": "recordFailure()", "step": "remember" },
+        { "id": "blocked", "label": "isBlocked()", "step": "decide" },
+        { "id": "limit", "label": "loginLimit", "step": "numbers" },
+        { "id": "verify", "label": "verifyPassword()" }
+      ],
+      "edges": [["test", "login"], ["login", "record"], ["login", "blocked"], ["login", "verify"], ["blocked", "limit"]]
+    }
+  },
+  "chapters": [
+    {
+      "id": "main",
+      "title": "Login rate limit",
+      "steps": [
+        {
+          "id": "why",
+          "revision": 1,
+          "title": "Why we need a limit",
+          "text": "Today `login()` accepts any number of wrong passwords. A script can try thousands per minute.",
+          "code": []
+        },
+        {
+          "id": "numbers",
+          "revision": 1,
+          "title": "Set the numbers",
+          "text": "Two numbers control the limit: 5 failures in 60 seconds. They live in the config, so you can change them without touching the login code.",
+          "code": [{ "file": "src/config.ts", "from": "export const loginLimit = {", "to": "}" }]
+        },
+        {
+          "id": "remember",
+          "revision": 1,
+          "title": "Remember each failure",
+          "rule": "security",
+          "text": "`recordFailure()` saves the time of each wrong password in a Map, one list per key.",
+          "code": [{ "file": "src/auth/rate-limit.ts", "from": "import { loginLimit } from \"../config.ts\"", "to": "}" }]
+        },
+        {
+          "id": "decide",
+          "revision": 1,
+          "title": "Decide who is blocked",
+          "rule": "security",
+          "text": "This rule is the heart of the change, so you write it.",
+          "code": [{ "file": "src/auth/rate-limit.ts", "from": "export function isBlocked(key: string): boolean {", "to": "}" }],
+          "your_turn": {
+            "goal": "Return true when the key has `loginLimit.max` failures or more inside the last `loginLimit.windowMs`.",
+            "stub": "  throw new Error(\"newcode: your turn\")",
+            "hints": [
+              "Keep only the recent times first. Then count them.",
+              "Read the goal again. It says \"or more\"."
+            ],
+            "solution": [
+              "  const since = Date.now() - loginLimit.windowMs",
+              "  const recent = (failures.get(key) ?? []).filter((t) => t > since)",
+              "  failures.set(key, recent)",
+              "  return recent.length >= loginLimit.max"
+            ],
+            "gaps": [
+              { "find": "loginLimit.windowMs", "ask": "How far back do we look?" },
+              { "find": "t > since", "ask": "Which failures still count?" },
+              { "find": ">=", "ask": "How many are too many?" }
+            ],
+            "compare": "The AI version also saves the short list back, so old failures of this key do not pile up in memory. The cost: a function that sounds like a question now also changes data.",
+            "checks": {
+              "file": "src/auth/login.test.ts",
+              "tests": ["no failures: allowed", "5 failures in a minute: blocked", "5 old failures: allowed"]
+            }
+          }
+        },
+        {
+          "id": "check-first",
+          "revision": 1,
+          "title": "Check before the password",
+          "rule": "security",
+          "text": "The limiter works, but nobody calls it yet. Now `login()` asks `isBlocked()` first. The order matters: a blocked attacker costs one Map lookup, not a slow password hash.\n\nOnly a wrong password counts. A person who logs in correctly never uses up attempts.",
+          "concept": { "title": "The key", "text": "IP plus email. One person's typos do not lock out a whole office that shares an IP." },
+          "code": [
+            { "file": "src/auth/login.ts", "from": "  const key = `${req.ip}:${req.email}`", "to": "  }" },
+            { "file": "src/auth/login.ts", "from": "    recordFailure(key)", "to": "    throw new HttpError(401, \"Wrong email or password\")" },
+            { "file": "src/auth/login.ts", "from": "import { HttpError } from \"../http.ts\"", "to": "import { isBlocked, recordFailure } from \"./rate-limit.ts\"" }
+          ],
+          "question": {
+            "ask": "We run two servers behind a load balancer. How many wrong passwords can one attacker try on one account per minute, and why?",
+            "ideas": [
+              { "id": "ten", "text": "10 tries." },
+              { "id": "own-map", "text": "Each server has its own Map, so each one counts alone." }
+            ]
+          }
+        },
+        {
+          "id": "prove-it",
+          "revision": 1,
+          "title": "Prove it works",
+          "text": "One test logs in 6 times with a wrong password. The first 5 get 401, the last one gets 429.",
+          "code": [{ "file": "src/auth/login.test.ts" }]
+        }
+      ],
+      "details": []
+    }
+  ],
+  "final_question": {
+    "ask": "What happens now after 5 wrong passwords in a minute?",
+    "ideas": [
+      { "id": "answer-429", "text": "The next try gets a 429 answer.", "step": "check-first" },
+      { "id": "no-password-check", "text": "The password is not even checked.", "step": "check-first" },
+      { "id": "only-that-key", "text": "Only that IP and email are blocked, not other people.", "step": "check-first" }
+    ]
+  },
+  "follow_ups": ["Share the count between servers, for example with Redis."]
+}

@@ -1,0 +1,228 @@
+# newcode.nvim
+
+Read AI-written code as a story, so you understand it before you approve it.
+
+The idea is in [Brainstorm.md](Brainstorm.md). The file format is in [StoryFormat.md](StoryFormat.md).
+
+## Status
+
+Works today:
+
+- Story on the left, the real file on the right.
+- Starts with the global view, then one step at a time.
+- Compares the story with `git diff`, without AI. Anything the story does not explain is listed.
+- Your turn: you write the critical code, and its checks run when you save. A step with a failing check cannot be marked as understood, only skipped.
+- Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
+- Questions: the AI asks you, and you ask the AI. A missing idea is never revealed, only where to read again.
+- The final question, and approve: with a record of what you skipped. It can stage the files, or send the change back to the AI.
+- A Claude Code skill writes the story, and checks it.
+- After your checks pass, compare your version with the AI version, and keep the one you prefer.
+- Swap: choose other code to write, and the AI writes the old part.
+- A map of the change. It opens by itself when more than 10 files change.
+- Remembers what you understood, skipped and what failed, in a private `record.json`.
+
+Copilot is not paused during your turn. Do not accept its suggestion if you want to practice.
+
+## Install (LazyVim)
+
+Needs Neovim 0.11 or newer and git. Create `~/.config/nvim/lua/plugins/newcode.lua`:
+
+```lua
+return {
+  dir = "~/PROJECTS/LUA/newcode.nvim",
+  cmd = "Newcode",
+  keys = {
+    { "<leader>v", "", desc = "+review" },
+    { "<leader>vv", "<cmd>Newcode<cr>", desc = "Open or close story" },
+  },
+  opts = {},
+}
+```
+
+## Try it
+
+```sh
+scripts/demo.sh /tmp/newcode-demo
+cd /tmp/newcode-demo && nvim src/auth/login.ts
+```
+
+Or the PHP example. Its checks need PHPUnit, so the script tells you how to install it with Composer or Docker:
+
+```sh
+scripts/demo.sh /tmp/newcode-php php
+```
+
+Press `<leader>vv`.
+
+## Write a story with Claude Code
+
+Install the skill once:
+
+```sh
+ln -s ~/PROJECTS/LUA/newcode.nvim/skills/newcode-story ~/.claude/skills/newcode-story
+```
+
+Then, in any git repository:
+
+```
+/newcode-story add a limit of 5 wrong passwords per minute
+/newcode-story explain my changes that are not committed
+```
+
+Claude makes the change, writes `.newcode/<id>/story.json` and fixes it until two commands pass:
+
+- `check`: the story explains every changed line.
+- `prove`: the checks of your turn fail with the stub and pass with the AI solution.
+
+Open it in Neovim with `<leader>vv`. The skill follows the options of your Neovim config, after the plugin ran once.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| `<leader>vv` | Open or close the story |
+| `]n` / `[n` | Next / previous step |
+| `<leader>vd` | Mark the step as understood and go on |
+| `<leader>vs` | Skip the step. The record says so. |
+| `<leader>vu` | Open the step again |
+| `<leader>vm` | Open or close the map |
+| `<leader>vc` | Compare your version with the AI version |
+| `<leader>vx` | Write this code yourself: the function under the cursor, or the selected lines |
+| `<leader>va` | Ask the AI about this step |
+| `<leader>vr` | Answer the question of the AI |
+| `<leader>vh` | More help for your turn. The story says what the next help does. |
+| `<cr>` in the story | Open a step, a place in the code, a problem or the output of a check. Choose an action. |
+| `za` in the story | Show or hide details |
+| `h` `j` `k` `l` on the map | Move. The story and the code follow. |
+| `<cr>` on the map | Open the code of the box |
+| `q` | Close the story or the map |
+
+Only `<leader>vv` always exists. The other keys exist while a story is open.
+
+`:Newcode setup` and `:Newcode approve` are for the tests of a project, see [Checks](#checks).
+
+`:Newcode check` compares the story with the change again and puts the problems in the quickfix list.
+
+## Options
+
+```lua
+opts = {
+  width = 52,
+  always_main = { "**/migrations/**", "**/auth/**" }, -- never a detail
+  big_change_files = 10,                              -- open the map above this number
+  record = "private",                                 -- or "git"
+  your_turn = {
+    decide = "ai", -- "ai", "rules" (only in `always` paths) or "me"
+    max_lines = 8,
+    max_words = 60,
+    always = {},
+    never = {},
+  },
+  agent = { cmd = "claude", model = "sonnet", timeout = 120000 }, -- false: no AI
+  keys = {
+    next = "]n",
+    prev = "[n",
+    done = "<leader>vd",
+    skip = "<leader>vs",
+    undo = "<leader>vu",
+    map = "<leader>vm",
+    help = "<leader>vh",
+    ask = "<leader>va",
+    reply = "<leader>vr",
+    compare = "<leader>vc",
+    swap = "<leader>vx",
+  },
+}
+```
+
+## The AI inside Neovim
+
+Three keys call Claude Code (`claude -p`): `<leader>va`, `<leader>vr` and `<leader>vx`. Each call uses your Claude account and takes some seconds.
+
+- It can read and search the project. It cannot change files or run commands.
+- It skips hooks, plugins and `CLAUDE.md`, and keeps your permission rules. `.env` files are always blocked.
+- Your question, your answer, the text of the step and the diff of its files are sent to Claude.
+- With `agent = false`, or when a call fails, you compare your answer with the ideas yourself.
+
+## Swap
+
+Put the cursor in a function of the change and press `<leader>vx`. The AI needs about 10 seconds to prepare the goal and the hints. You can read on.
+
+- The plugin edits the files, not the AI. It saves them without formatting.
+- A test counts as a check only if it passes with the code and fails without it.
+- It refuses code that was there before the change, code over your limits, and incomplete blocks.
+- Press it again on the first function to go back. That needs no AI.
+
+## Checks
+
+The plugin runs one test file and reads the result of each test by its name. These work without setup:
+
+| Tool | Found by |
+|---|---|
+| Vitest | `node_modules/.bin/vitest` |
+| PHPUnit | `vendor/bin/phpunit` |
+| Pytest | `.venv`, `venv`, or `python3` in a Python project |
+| Node's test runner | any other JavaScript or TypeScript test |
+
+The app can be in a subfolder of the repository. The exit code is never enough: some tools exit with 0 when a test is skipped or does not exist.
+
+### Other projects: let an AI agent set it up
+
+When the plugin cannot run the tests of a project, it tells you. Then:
+
+1. `:Newcode setup` shows a prompt for your AI agent. `y` copies it. With Claude Code you can also run `/newcode-story setup`.
+2. The agent finds how the project runs its tests, writes `.newcode/config.json`, and checks it.
+3. When you open a story, Neovim shows the exact commands and asks you to allow them.
+
+**Nothing from that file is used before you allow it, and every change asks again.** Until then no test runs in that project, not even with the general rules, because they may be wrong there. The agent cannot allow it, and the command line of the skill does not run it either. `:Newcode approve` asks again.
+
+```json
+{
+  "tests": [
+    {
+      "files": "tests/**/*.py",
+      "needs": "pyproject.toml",
+      "cmd": ["tools/test.sh", "--junitxml={report}", "{path}"],
+      "format": "junit"
+    }
+  ],
+  "test_timeout": 30000,
+  "always_main": ["**/billing/**"],
+  "your_turn": { "max_lines": 8 }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `files` | Pattern for the test files. The first rule that fits is used. |
+| `needs` | A file or a list. The command runs in the nearest folder above the test that has it. |
+| `cmd` | The program and its arguments, without a shell. |
+| `{file}`, `{path}` | The test: full path, or the path from that folder (for containers). |
+| `{report}`, `{report_path}` | A file for the report, in the same two ways. |
+| `format` | `junit`, `tap` (default) or `teamcity`. |
+| `report` | Where the report is, for tools that do not let you choose, like `target/surefire-reports/*.xml`. |
+| `env` | Variables for the command. |
+
+A project can also set `test_timeout`, `big_change_files`, `your_turn` and `always_main`. Its protected paths are added to yours, never removed. It cannot change your keys or the AI command.
+
+The file is private, like the rest of `.newcode/`. To share it with your team: `git add -f .newcode/config.json`.
+
+### Rules in your own config
+
+The same rules work in `opts`, for all your projects. Your list replaces the default one, so use a function to keep both:
+
+```lua
+opts = function()
+  local mine = { { files = "api/tests/**/*.php", needs = "bin/phpunit", cmd = { "bin/phpunit", "--teamcity", "{path}" }, format = "teamcity" } }
+  return { tests = vim.list_extend(mine, require("newcode.config").defaults.tests) }
+end
+```
+
+Stopping `docker exec` does not stop the program inside the container. For PHPUnit, add `"-d", "max_execution_time=150"`, so a loop that never ends stops too.
+
+## Tests of this plugin
+
+```sh
+nvim --clean --headless -l tests/run.lua        # all
+nvim --clean --headless -l tests/run.lua turn   # one group
+```

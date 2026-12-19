@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "story": "login-rate-limit",
+  "revision": 1,
+  "status": "approved",
+  "steps": {
+    "why": { "state": "understood", "revision": 1 },
+    "numbers": { "state": "understood", "revision": 1 },
+    "remember": { "state": "understood", "revision": 1 },
+    "decide": { "state": "understood", "revision": 1 },
+    "check-first": { "state": "understood", "revision": 1 },
+    "prove-it": { "state": "skipped", "revision": 1 }
+  },
+  "turns": {
+    "decide": { "written_by": "developer", "help": "hints", "failed_runs": 1, "kept": "developer", "note": "I prefer a function that only reads." }
+  },
+  "questions": [
+    {
+      "step": "check-first",
+      "from": "ai",
+      "ask": "We run two servers behind a load balancer. How many wrong passwords can one attacker try on one account per minute, and why?",
+      "answer": "10. Each server has its own Map, so each one counts to 5 alone.",
+      "ideas_found": ["ten", "own-map"]
+    },
+    {
+      "step": "check-first",
+      "from": "developer",
+      "ask": "Does a restart clear the count too?",
+      "answer": "Yes. The Map lives in memory, so a restart clears it."
+    }
+  ],
+  "final_question": {
+    "answer": "The next try gets a 429, and only that person from that IP is blocked.",
+    "ideas_found": ["answer-429", "only-that-key"],
+    "ai_is_wrong": null
+  }
+}

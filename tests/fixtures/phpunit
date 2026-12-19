@@ -1,0 +1,77 @@
+#!/usr/bin/env php
+<?php
+// A tiny stand-in for PHPUnit, so the tests of this plugin need no download.
+// It runs the test methods of one file and prints TeamCity lines like PHPUnit.
+
+namespace PHPUnit\Framework {
+    class AssertionFailedError extends \Exception {}
+    class Comparison extends AssertionFailedError
+    {
+        public function __construct(string $message, public string $expected, public string $actual)
+        {
+            parent::__construct($message);
+        }
+    }
+    abstract class TestCase
+    {
+        public static function assertTrue(mixed $value): void
+        {
+            $value === true || throw new AssertionFailedError('Failed asserting that false is true.');
+        }
+        public static function assertFalse(mixed $value): void
+        {
+            $value === false || throw new AssertionFailedError('Failed asserting that true is false.');
+        }
+        public static function assertSame(mixed $expected, mixed $actual): void
+        {
+            if ($expected !== $actual) {
+                throw is_string($expected) && is_string($actual)
+                    ? new Comparison('Failed asserting that two strings are identical.', "'$expected'", "'$actual'")
+                    : new AssertionFailedError('Failed asserting that ' . var_export($actual, true) . ' is identical to ' . var_export($expected, true) . '.');
+            }
+        }
+    }
+}
+
+namespace {
+    $root = getcwd();
+    spl_autoload_register(function (string $class) use ($root): void {
+        foreach (['App\\Tests\\' => 'tests/', 'App\\' => 'src/'] as $prefix => $dir) {
+            if (str_starts_with($class, $prefix)) {
+                require_once $root . '/' . $dir . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+                return;
+            }
+        }
+    });
+    function line(string $kind, array $values): void
+    {
+        $text = '';
+        foreach ($values as $key => $value) {
+            $text .= " $key='" . strtr($value, ['|' => '||', "'" => "|'", "\n" => '|n', "\r" => '|r', '[' => '|[', ']' => '|]']) . "'";
+        }
+        echo "\n##teamcity[$kind$text flowId='1']\n";
+    }
+    $file = end($argv);
+    if (!in_array('--teamcity', $argv, true) || !is_file($file)) {
+        exit(2);
+    }
+    require_once $file;
+    $class = 'App\\Tests\\' . basename($file, '.php');
+    $failed = false;
+    foreach (get_class_methods($class) as $method) {
+        if (!str_starts_with($method, 'test')) {
+            continue;
+        }
+        line('testStarted', ['name' => $method, 'locationHint' => "php_qn://$file::\\$class::$method"]);
+        try {
+            (new $class())->$method();
+        } catch (\Throwable $error) {
+            $failed = true;
+            $more = $error instanceof \PHPUnit\Framework\Comparison
+                ? ['type' => 'comparisonFailure', 'actual' => $error->actual, 'expected' => $error->expected] : [];
+            line('testFailed', ['name' => $method, 'message' => $error->getMessage(), 'details' => $error->getFile() . ":" . $error->getLine() . "\n", 'duration' => '1'] + $more);
+        }
+        line('testFinished', ['name' => $method, 'duration' => '1']);
+    }
+    exit($failed ? 1 : 0);
+}

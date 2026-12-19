@@ -1,0 +1,154 @@
+---
+name: newcode-story
+description: >
+  Writes the story of a code change for newcode.nvim (.newcode/<id>/story.json), so the developer understands it step by step in Neovim, and checks it until nothing is hidden.
+  Trigger: when the user runs /newcode-story, asks for a "story" of a change, asks to explain a change in newcode, asks to set up newcode for a project, or asks to implement something "with a story".
+license: Apache-2.0
+metadata:
+  author: gentleman-programming
+  version: "1.0"
+---
+
+## Goal
+
+The developer must **understand the change**, not only receive it. The change can be huge: they need the main ideas and the global view first. Details are optional.
+
+You write the story. The plugin compares it with `git diff` and shows everything you did not explain.
+
+## When to Use
+
+| Situation | Do |
+|---|---|
+| The user asks for a new change, with a story | Implement it, then write the story |
+| The change already exists (not committed, or a branch) | Write only the story |
+| `/newcode-story setup`, or the tests of the project are not known | Write the project settings, see "Set up a project" |
+| `/newcode-story update <id>`, or the code changed after the story | Update the story, see "Update a story" |
+
+## Commands
+
+```bash
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" rules                           # limits, paths, test command, HEAD
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" check .newcode/<id>/story.json  # is everything explained?
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" prove .newcode/<id>/story.json  # is "your turn" possible?
+```
+
+Exit code 0 means fine. Any other code means: read the text, fix, run again.
+
+## Workflow
+
+1. **Run `rules`.** Follow what it prints. If there are files not committed and the user asks for a *new* change, stop and ask: commit them first, or include them in the story?
+2. **Choose `base`.** New or not committed change: the HEAD hash from before the change. Branch: `git merge-base HEAD <main branch>`. It must be a hash.
+3. **Implement** the complete change, with its tests. Run the tests. They must pass before you continue.
+4. **Read** [the format](references/story-format.md) and [the example](assets/example-story.json).
+5. **Read the whole diff again**, new files included. Write the story from the code that exists, not from your plan.
+6. **Write** `.newcode/<id>/story.json`. `<id>` is short, like `login-rate-limit`.
+7. **Prepare "your turn"**: move the real code to `solution`, and leave the `stub` in the file.
+8. **Run `check`, then `prove`.** Fix until both exit with 0.
+9. **Tell the user**, in a few lines: the story is ready, open it with `<leader>vv`, which step is theirs, that the tests of that step fail until they write it, and anything you could not prove.
+
+Never commit. Never create or edit `record.json`: it belongs to the plugin.
+
+## Critical Patterns
+
+### Story order
+
+Order by understanding, not by file:
+
+1. **Why**: the problem today. No code.
+2. **Ground**: data, config, types.
+3. **Parts**: each new piece, alone.
+4. **The decision**: the rule at the heart of the change. This is usually "your turn".
+5. **Connection**: where the old code uses the new parts.
+6. **Proof**: the tests.
+
+Leave out what the change does not have.
+
+### Main step or detail
+
+| Main step | Detail |
+|---|---|
+| A decision, a new behavior, a risk | Renames, imports, formatting, generated files |
+| Always: changes or deletes stored data (`rule: "data"`) | The same edit repeated in many files |
+| Always: login, permissions, secrets (`rule: "security"`) | |
+| Always: a public API (`rule: "public_api"`) | |
+
+- Aim for **3 to 8 main steps**, also in a huge change. With more, group: one step can point to code in many files.
+- More than 8 steps or 10 files: use chapters. A chapter can have only details.
+- A detail says honestly what it contains. If you doubt, it is a main step.
+
+### Text
+
+- Write in the language the user uses with you. Short sentences, common words. Explain each technical word once, in `concept`.
+- One idea per step, at most 80 words. The panel is narrow.
+- Say **why**, and what it costs. The code already says what.
+- Every claim must be true in the code. Open the file and check it.
+- `summary`: what is different now for a user of the system, in 2 to 4 sentences.
+- `decisions`: what you chose, and why not the obvious alternative.
+- `watch_out`: real limits and risks of this change. Never leave out one you know.
+- `question`: ask about a consequence ("what if we run two servers?"), not about a name or a number in the text.
+- `final_question`: about the behavior of the whole change. Each idea points to the step that explains it.
+
+### Map
+
+Boxes are the parts that changed, plus the unchanged parts they need (without `step`). An arrow means "calls" or "reads". At most 12 boxes: in a huge change, one box for each chapter or module.
+
+### Your turn
+
+- `rules` says who picks. `ai`: you pick. `rules`: only in the `always` paths. `me`: propose 2 or 3 places with a reason, then **stop and wait for the user's choice**.
+- Pick the code where a wrong decision hurts most, not the longest and not the easiest. One turn for each story, two at most.
+- **Only code that you wrote in this change.** Never replace code that the developer wrote. For a change that is already committed, ask first.
+- The place must be one block: `from` ends with the line just before the body, and `to` is the line just after it. In Python, `to` can be the empty line after the function.
+- The stub must compile and fail when it runs:
+
+| Language | Stub |
+|---|---|
+| TypeScript, JavaScript | `throw new Error("newcode: your turn")` |
+| PHP | `throw new \LogicException('newcode: your turn');` |
+| Python | `raise NotImplementedError("newcode: your turn")` |
+| Lua | `error("newcode: your turn")` |
+| Go | `panic("newcode: your turn")` |
+| Rust | `todo!("newcode: your turn")` |
+
+- `goal` says what must be true, with the names the developer needs. It does not say how.
+- `hints`: from general to specific. The last one still does not give the code.
+- `gaps`: 2 to 4 blanks, only on decisions (a limit, a comparison, an order). `ask` is the question that the blank answers.
+- `checks`: 2 to 5 tests. At least one must catch the most likely wrong answer. Use the exact test names. In PHPUnit, that is the method name, without the data set.
+- `rules` says `test command: none`, or the tests of this project run in another way: do "Set up a project" first. If that is not possible, leave out `checks`, and tell the user that nothing verifies that step.
+
+### Code entries
+
+- `from` and `to` are complete lines, copied exactly, with their spaces.
+- `from` must appear once in the file. If it repeats (like `    {` in PHP), use several lines: `"    public function a(): int\n    {"`.
+- Deleted lines with nothing new beside them need `"side": "old"`.
+- Without `from`, the entry is the whole file. Do not use it to hide: a whole file as a detail needs a true summary.
+
+## Set up a project
+
+When the plugin does not know how to run the tests, or the user asks for the settings:
+
+1. Run `setup` and follow the instructions it prints. They end with a correct `.newcode/config.json`.
+2. `prove` runs nothing until the user allows the file. Run `check`, then ask the user to open the story with `<leader>vv` and allow the commands. After that, run `prove`.
+
+```bash
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" setup                       # instructions for this project
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" settings <test file>        # mistakes, and the exact command
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" read junit <report file>    # tests that the plugin finds
+```
+
+Never write in the folder where Neovim saves what the user allowed. Only the user allows commands.
+
+## Update a story
+
+1. Read `record.json`. It says what the developer thinks:
+   - `status: "sent_back"` with `note`: this is the request. Do it.
+   - `questions` and `final_question`: ideas that were not found, or `ai_is_wrong`, show where the story is not clear. Improve that text.
+   - `swap`: the developer chose to write other code. Move `your_turn` to that step in the story, and keep their code.
+   - `turns` with `note` or failed checks: the goal or the tests may be wrong. Check them before you blame the developer.
+2. Keep every `id`. Raise `revision` in the story and in each step whose code or text changed, and only in those.
+3. Never put the stub back over code the developer wrote.
+4. Run `check` again. `prove` only works while the stub is in the file.
+
+## Resources
+
+- **Format**: [references/story-format.md](references/story-format.md)
+- **Example**: [assets/example-story.json](assets/example-story.json)

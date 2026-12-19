@@ -1,0 +1,4 @@
+# The style of LazyVim, so format on save changes nothing else.
+column_width = 120
+indent_type = "Spaces"
+indent_width = 2

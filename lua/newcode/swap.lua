@@ -142,9 +142,13 @@ function M.choose(S, buf, file, first, last)
   if words == 0 then
     return nil, "there is no code here"
   elseif #body > options.max_lines or words > options.max_words then
-    return nil, ("too long: %d lines and %d words. The limit is %d and %d. Select fewer lines"):format(
-      #body, words, options.max_lines, options.max_words
-    )
+    return nil,
+      ("too long: %d lines and %d words. The limit is %d and %d. Select fewer lines"):format(
+        #body,
+        words,
+        options.max_lines,
+        options.max_words
+      )
   end
   local function matches(patterns)
     return vim.iter(patterns):any(function(pattern)

@@ -117,8 +117,14 @@ function M.open(S, actions)
     vim.keymap.set("n", lhs, action, { buffer = buf, nowait = true, desc = desc })
   end
   for lhs, direction in pairs({
-    h = "h", j = "j", k = "k", l = "l",
-    ["<Left>"] = "h", ["<Down>"] = "j", ["<Up>"] = "k", ["<Right>"] = "l",
+    h = "h",
+    j = "j",
+    k = "k",
+    l = "l",
+    ["<Left>"] = "h",
+    ["<Down>"] = "j",
+    ["<Up>"] = "k",
+    ["<Right>"] = "l",
   }) do
     map(lhs, function()
       local id = graph.neighbor(S.map.boxes, S.story.overview.map.edges, S.map.selected, direction)

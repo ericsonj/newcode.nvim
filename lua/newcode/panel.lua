@@ -71,9 +71,12 @@ local function step_list(page, state)
     end
     if not only then
       local count = #chapter.steps == 0 and "details only" or ("%d of %d"):format(done, #chapter.steps)
-      page:add({ { ("%d. %s  "):format(c, chapter.title), open and "NewcodeTitle" or nil }, { count, "NewcodeMuted" } }, {
-        chapter = c,
-      })
+      page:add(
+        { { ("%d. %s  "):format(c, chapter.title), open and "NewcodeTitle" or nil }, { count, "NewcodeMuted" } },
+        {
+          chapter = c,
+        }
+      )
     end
     for _, step in ipairs(chapter.steps) do
       number = number + 1
@@ -165,7 +168,10 @@ local function dialog(page, state, at)
       -- Never reveal a missing idea, only where it is.
       local number = idea.step and state.number(idea.step)
       local where = number and (" Read step %d again."):format(number) or ""
-      page:add({ { "○ ", "NewcodeWarn" }, { "One idea is missing." .. where, "NewcodeWarn" } }, number and { page = number + 1 } or nil)
+      page:add(
+        { { "○ ", "NewcodeWarn" }, { "One idea is missing." .. where, "NewcodeWarn" } },
+        number and { page = number + 1 } or nil
+      )
     end
   end
   if entry.feedback and entry.feedback ~= "" then
@@ -242,9 +248,17 @@ local function approve_page(page, state)
   page:text(state.story.overview.summary)
 
   page:heading("The record will say")
-  row(page, "Main steps", ("%d of %d understood"):format(#steps - #open, #steps), #open == 0 and "NewcodeDone" or "NewcodeWarn")
+  row(
+    page,
+    "Main steps",
+    ("%d of %d understood"):format(#steps - #open, #steps),
+    #open == 0 and "NewcodeDone" or "NewcodeWarn"
+  )
   for _, item in ipairs(open) do
-    page:add({ { ("  %d  %s: %s"):format(item.number, item.step.title, item.reason), "NewcodeWarn" } }, { page = item.index })
+    page:add(
+      { { ("  %d  %s: %s"):format(item.number, item.step.title, item.reason), "NewcodeWarn" } },
+      { page = item.index }
+    )
   end
   for _, step in ipairs(steps) do
     if step.your_turn then
@@ -265,7 +279,12 @@ local function approve_page(page, state)
   end
   local answered, total = talk.count(state)
   if total > 0 then
-    row(page, "Questions", ("%d of %d answered"):format(answered, total), answered == total and "NewcodeDone" or "NewcodeWarn")
+    row(
+      page,
+      "Questions",
+      ("%d of %d answered"):format(answered, total),
+      answered == total and "NewcodeDone" or "NewcodeWarn"
+    )
   end
   local final = state.story.final_question
   if final then
@@ -290,7 +309,11 @@ local function approve_page(page, state)
   local files = #state.unstaged
   local anyway = (#open > 0 or #state.problems > 0) and " anyway" or ""
   if files > 0 then
-    action(page, ("Approve%s, and stage %d file%s in git"):format(anyway, files, files == 1 and "" or "s"), { act = "approve_stage" })
+    action(
+      page,
+      ("Approve%s, and stage %d file%s in git"):format(anyway, files, files == 1 and "" or "s"),
+      { act = "approve_stage" }
+    )
   end
   action(page, ("Approve%s%s"):format(anyway, files > 0 and ", without git" or ""), { act = "approve" })
   action(page, "Send back to the AI", { act = "send_back" })
@@ -407,7 +430,9 @@ local function checks(page, state, step)
   elseif run.state == "todo" then
     page:add({ { "Write your part and save the file to run them.", "NewcodeMuted" } })
   elseif run.state == "fail" then
-    page:add({ { "Fix your code and save" .. skip .. ". <cr> on a check shows the output.", "NewcodeMuted", raw = true } })
+    page:add({
+      { "Fix your code and save" .. skip .. ". <cr> on a check shows the output.", "NewcodeMuted", raw = true },
+    })
   elseif run.state == "pass" and keys.done then
     page:add({ { "All checks pass. Press " .. keys.done .. ".", "NewcodeDone", raw = true } })
   end
@@ -548,7 +573,9 @@ function M.build(state, width)
   if at.step then
     if #state.problems > 0 then
       local count = #state.problems
-      page:add({ { ("%d problem%s in this story. See :Newcode check"):format(count, count == 1 and "" or "s"), "NewcodeWarn" } })
+      page:add({
+        { ("%d problem%s in this story. See :Newcode check"):format(count, count == 1 and "" or "s"), "NewcodeWarn" },
+      })
       page:blank()
     end
     step_page(page, state, at.step)

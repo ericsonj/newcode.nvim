@@ -7,7 +7,22 @@ local M = {}
 
 local N, E, S, W = 1, 2, 4, 8
 local lines_of = {
-  [0] = " ", "│", "─", "└", "│", "│", "┌", "├", "─", "┘", "─", "┴", "┐", "┤", "┬", "┼",
+  [0] = " ",
+  "│",
+  "─",
+  "└",
+  "│",
+  "│",
+  "┌",
+  "├",
+  "─",
+  "┘",
+  "─",
+  "┴",
+  "┐",
+  "┤",
+  "┬",
+  "┼",
 }
 local BOX = 4 -- rows: border, label, note, border
 local MAX_TEXT = 30
@@ -118,7 +133,8 @@ local function sort_columns(cols, links)
       for i, item in ipairs(cols[c]) do
         local sum, count = 0, 0
         for _, link in ipairs(links) do
-          local near = side == "left" and link.to == item and link.from or side == "right" and link.from == item and link.to
+          local near = side == "left" and link.to == item and link.from
+            or side == "right" and link.from == item and link.to
           if near then
             sum, count = sum + place(cols, near), count + 1
           end
@@ -197,7 +213,8 @@ function M.render(nodes, edges, selected)
   for _, node in ipairs(nodes) do
     local label, note = clean(node.label), clean(node.note or "")
     local width = math.max(vim.fn.strdisplaywidth(label), vim.fn.strdisplaywidth(note)) + 4
-    boxes[node.id] = add({ id = node.id, node = node, label = label, note = note, width = width, height = BOX }, column[node.id])
+    boxes[node.id] =
+      add({ id = node.id, node = node, label = label, note = note, width = width, height = BOX }, column[node.id])
   end
   for _, edge in ipairs(edges) do
     local from, to = boxes[edge.from], boxes[edge.to]

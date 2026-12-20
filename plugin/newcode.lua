@@ -3,7 +3,25 @@ if vim.g.loaded_newcode then
 end
 vim.g.loaded_newcode = true
 
-local actions = { "toggle", "open", "close", "next", "prev", "done", "skip", "undo", "map", "help", "ask", "reply", "compare", "swap", "check", "setup", "approve" }
+local actions = {
+  "toggle",
+  "open",
+  "close",
+  "next",
+  "prev",
+  "done",
+  "skip",
+  "undo",
+  "map",
+  "help",
+  "ask",
+  "reply",
+  "compare",
+  "swap",
+  "check",
+  "setup",
+  "approve",
+}
 
 vim.api.nvim_create_user_command("Newcode", function(cmd)
   local action = cmd.args == "" and "toggle" or cmd.args

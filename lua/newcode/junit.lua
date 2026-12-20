@@ -4,13 +4,15 @@ local M = {}
 local entities = { lt = "<", gt = ">", amp = "&", quot = '"', apos = "'" }
 
 local function decode(text)
-  return (text:gsub("&(#?)(%w+);", function(number, name)
-    if number == "" then
-      return entities[name]
-    end
-    local code = name:match("^[xX](%x+)$") and tonumber(name:sub(2), 16) or tonumber(name)
-    return code and code > 0 and code < 0x110000 and vim.fn.nr2char(code, true) or ""
-  end))
+  return (
+    text:gsub("&(#?)(%w+);", function(number, name)
+      if number == "" then
+        return entities[name]
+      end
+      local code = name:match("^[xX](%x+)$") and tonumber(name:sub(2), 16) or tonumber(name)
+      return code and code > 0 and code < 0x110000 and vim.fn.nr2char(code, true) or ""
+    end)
+  )
 end
 
 ---Call on_tag(name, attributes, closing, empty) for each tag. Not a complete XML

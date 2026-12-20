@@ -24,18 +24,23 @@ end
 ---@param on_done function ({ code?, stdout, stderr, timed_out?, failed? }) called once
 function M.run(cmd, opts, on_done)
   local job, timed_out
-  local ok, result = pcall(vim.system, cmd, {
-    cwd = opts.cwd,
-    text = true,
-    detach = true,
-    stdin = opts.stdin,
-    env = opts.env,
-  }, vim.schedule_wrap(function(res)
-    if job then
-      running[job] = nil
-    end
-    on_done({ code = res.code, stdout = res.stdout or "", stderr = res.stderr or "", timed_out = timed_out })
-  end))
+  local ok, result = pcall(
+    vim.system,
+    cmd,
+    {
+      cwd = opts.cwd,
+      text = true,
+      detach = true,
+      stdin = opts.stdin,
+      env = opts.env,
+    },
+    vim.schedule_wrap(function(res)
+      if job then
+        running[job] = nil
+      end
+      on_done({ code = res.code, stdout = res.stdout or "", stderr = res.stderr or "", timed_out = timed_out })
+    end)
+  )
   if not ok then
     return on_done({ failed = tostring(result), stdout = "", stderr = "" })
   end

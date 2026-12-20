@@ -52,7 +52,12 @@ local function inside(value)
 end
 
 local turn_fields = {
-  decide = { function(v) return DECIDE[v] == true end, '"ai", "rules" or "me"' },
+  decide = {
+    function(v)
+      return DECIDE[v] == true
+    end,
+    '"ai", "rules" or "me"',
+  },
   max_lines = { number(1, 100), "a number from 1 to 100" },
   max_words = { number(1, 1000), "a number from 1 to 1000" },
   always = { globs, "a list of path patterns" },
@@ -60,16 +65,37 @@ local turn_fields = {
 }
 
 local rule_fields = {
-  files = { function(v) return type(v) == "string" and globs({ v }) end, "a path pattern" },
-  needs = { function(v) return type(v) == "string" and v ~= "" or (strings(v) and #v > 0) end, "a file name, or a list" },
-  cmd = { function(v) return strings(v) and #v > 0 end, "a list: the program, then each argument" },
-  format = { function(v) return FORMATS[v] == true end, '"tap", "teamcity" or "junit"' },
+  files = {
+    function(v)
+      return type(v) == "string" and globs({ v })
+    end,
+    "a path pattern",
+  },
+  needs = {
+    function(v)
+      return type(v) == "string" and v ~= "" or (strings(v) and #v > 0)
+    end,
+    "a file name, or a list",
+  },
+  cmd = {
+    function(v)
+      return strings(v) and #v > 0
+    end,
+    "a list: the program, then each argument",
+  },
+  format = {
+    function(v)
+      return FORMATS[v] == true
+    end,
+    '"tap", "teamcity" or "junit"',
+  },
   report = { inside, "a path inside the project" },
   env = {
     function(v)
-      return type(v) == "table" and vim.iter(v):all(function(key, value)
-        return type(key) == "string" and key:find("^[%a_][%w_]*$") ~= nil and type(value) == "string"
-      end)
+      return type(v) == "table"
+        and vim.iter(v):all(function(key, value)
+          return type(key) == "string" and key:find("^[%a_][%w_]*$") ~= nil and type(value) == "string"
+        end)
     end,
     "an object with texts",
   },
@@ -96,9 +122,16 @@ function M.validate(data)
   if type(data) ~= "table" or (vim.islist(data) and #data > 0) then
     return { "the settings must be a JSON object" }
   end
-  local any = function() return true end
+  local any = function()
+    return true
+  end
   check_fields(errors, data, {
-    tests = { function(v) return type(v) == "table" and vim.islist(v) end, "a list of rules" },
+    tests = {
+      function(v)
+        return type(v) == "table" and vim.islist(v)
+      end,
+      "a list of rules",
+    },
     test_timeout = { number(1000, 3600000), "milliseconds, from 1000 to 3600000" },
     always_main = { globs, "a list of path patterns" },
     big_change_files = { number(1, 100000), "a number" },

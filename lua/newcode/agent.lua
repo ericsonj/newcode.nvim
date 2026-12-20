@@ -71,7 +71,9 @@ local function call(root, system, input, extra, on_done)
     end
     if not ok or type(data) ~= "table" then
       local text = vim.trim(res.stderr ~= "" and res.stderr or res.stdout)
-      return on_done({ error = text ~= "" and vim.fn.strcharpart(text, 0, 200) or ("Claude stopped with code %s"):format(res.code) })
+      return on_done({
+        error = text ~= "" and vim.fn.strcharpart(text, 0, 200) or ("Claude stopped with code %s"):format(res.code),
+      })
     elseif data.is_error or type(data.result) ~= "string" then
       return on_done({ error = vim.fn.strcharpart(tostring(data.result or data.subtype or "unknown error"), 0, 200) })
     end

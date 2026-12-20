@@ -4,9 +4,34 @@ local project = require("newcode.project")
 local M = {}
 
 local clues = {
-  "README.md", "CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "Makefile", "justfile", "Taskfile.yml", "docker-compose.yml",
-  "compose.yaml", "package.json", "composer.json", "pyproject.toml", "setup.cfg", "tox.ini", "pytest.ini", "go.mod", "Cargo.toml",
-  "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "mix.exs", "Package.swift", "pubspec.yaml", "CMakeLists.txt", "bin", "scripts", ".github/workflows",
+  "README.md",
+  "CLAUDE.md",
+  "AGENTS.md",
+  "CONTRIBUTING.md",
+  "Makefile",
+  "justfile",
+  "Taskfile.yml",
+  "docker-compose.yml",
+  "compose.yaml",
+  "package.json",
+  "composer.json",
+  "pyproject.toml",
+  "setup.cfg",
+  "tox.ini",
+  "pytest.ini",
+  "go.mod",
+  "Cargo.toml",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "Gemfile",
+  "mix.exs",
+  "Package.swift",
+  "pubspec.yaml",
+  "CMakeLists.txt",
+  "bin",
+  "scripts",
+  ".github/workflows",
 }
 
 local function script()
@@ -85,7 +110,8 @@ function M.prompt(root)
   end, clues)
   local values = {
     ROOT = root,
-    FOUND = #found > 0 and "Files that can help: " .. table.concat(found, ", ") or "No known project file was found in the main folder.",
+    FOUND = #found > 0 and "Files that can help: " .. table.concat(found, ", ")
+      or "No known project file was found in the main folder.",
     SCRIPT = script(),
   }
   return (TEMPLATE:gsub("@(%u+)@", values))
@@ -149,7 +175,10 @@ function M.enter(root, ask)
   else
     config.options = project.block(config.user, "You did not allow the settings of this project yet, so no test runs.")
     config.options.can_allow = true
-    vim.notify("newcode: the project settings are not allowed, so no test runs. :Newcode approve asks again", vim.log.levels.WARN)
+    vim.notify(
+      "newcode: the project settings are not allowed, so no test runs. :Newcode approve asks again",
+      vim.log.levels.WARN
+    )
   end
 end
 

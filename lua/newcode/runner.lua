@@ -166,7 +166,16 @@ function M.reason(output)
     if not noise then
       first = first or text
       -- The first one: a word that ends in "error", like SyntaxError.
-      for _, word in ipairs({ "error%f[%W]", "no module named", "requires", "not available", "not found", "cannot", "could not", "denied" }) do
+      for _, word in ipairs({
+        "error%f[%W]",
+        "no module named",
+        "requires",
+        "not available",
+        "not found",
+        "cannot",
+        "could not",
+        "denied",
+      }) do
         if low:find(word) then
           return vim.fn.strcharpart(text, 0, 220)
         end
@@ -203,7 +212,11 @@ function M.run(opts, on_done)
     env = vim.tbl_extend("force", { NO_COLOR = "1" }, extra.env),
   }, function(res)
     if res.failed then
-      return on_done({ nothing_ran = true, output = res.failed, error = "Cannot run " .. cmd[1] .. ". Is it installed?" })
+      return on_done({
+        nothing_ran = true,
+        output = res.failed,
+        error = "Cannot run " .. cmd[1] .. ". Is it installed?",
+      })
     end
     local output = (res.stdout .. res.stderr):gsub("\27%[[%d;]*m", "")
     if res.timed_out then

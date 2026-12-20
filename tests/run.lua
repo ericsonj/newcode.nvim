@@ -11,7 +11,10 @@ local function run_all()
     want = want + 1
     if not groups[group] then
       groups[group] = true
-      jobs[#jobs + 1] = vim.system({ vim.v.progpath, "--clean", "--headless", "-l", "tests/run.lua", group }, { text = true, cwd = here })
+      jobs[#jobs + 1] = vim.system(
+        { vim.v.progpath, "--clean", "--headless", "-l", "tests/run.lua", group },
+        { text = true, cwd = here }
+      )
     end
   end
   handle:close()
@@ -30,7 +33,9 @@ local function run_all()
     end
   end
   -- A group that crashes prints nothing, so the number of tests must be right.
-  io.stdout:write(("1..%d\n# %d passed, %d failed, %d did not run\n"):format(want, count - failed, failed, want - count))
+  io.stdout:write(
+    ("1..%d\n# %d passed, %d failed, %d did not run\n"):format(want, count - failed, failed, want - count)
+  )
   os.exit(failed == 0 and count == want and 0 or 1)
 end
 if #arg == 0 then
@@ -140,7 +145,21 @@ test("anchor: missing, repeated, no end", function()
   has(select(2, anchor.resolve({ "a" }, { from = "a", to = "z" })), "end not found")
 end)
 test("anchor: several lines make a repeated brace unique, like in PHP", function()
-  local php = { "    public function a(): int", "    {", "        return 1;", "    }", "", "    public function b(", "        int $x,", "    ): int {", "        return $x;", "    }", "    public function c()", "    {", "    }" }
+  local php = {
+    "    public function a(): int",
+    "    {",
+    "        return 1;",
+    "    }",
+    "",
+    "    public function b(",
+    "        int $x,",
+    "    ): int {",
+    "        return $x;",
+    "    }",
+    "    public function c()",
+    "    {",
+    "    }",
+  }
   local entry = assert(anchor.around(php, 3, 3))
   eq({ from = "    public function a(): int\n    {", to = "    }" }, entry)
   eq({ 1, 4, 2 }, { anchor.resolve(php, entry) })
@@ -175,11 +194,36 @@ test("story: wrong shapes give clear errors and never crash", function()
     return table.concat(story_mod.validate(copy), "\n")
   end
   eq("", errors(function() end))
-  has(errors(function(s) s.base = "--output=/tmp/x" end), "base must be a commit hash")
-  has(errors(function(s) s.chapters = "x" end), "chapters must be a list")
-  has(errors(function(s) s.chapters[1].steps[1].text = nil end), "chapters[1].steps[1].text must be a string")
-  has(errors(function(s) s.chapters[1].steps[2].code[1].side = "left" end), 'side must be "old" or "new"')
-  has(errors(function(s) s.overview.map.edges[1] = "x" end), "edges[1] must be a table")
+  has(
+    errors(function(s)
+      s.base = "--output=/tmp/x"
+    end),
+    "base must be a commit hash"
+  )
+  has(
+    errors(function(s)
+      s.chapters = "x"
+    end),
+    "chapters must be a list"
+  )
+  has(
+    errors(function(s)
+      s.chapters[1].steps[1].text = nil
+    end),
+    "chapters[1].steps[1].text must be a string"
+  )
+  has(
+    errors(function(s)
+      s.chapters[1].steps[2].code[1].side = "left"
+    end),
+    'side must be "old" or "new"'
+  )
+  has(
+    errors(function(s)
+      s.overview.map.edges[1] = "x"
+    end),
+    "edges[1] must be a table"
+  )
   has(table.concat(story_mod.validate({}), "\n"), "version must be 1")
   has(table.concat(story_mod.validate("x"), "\n"), "must be a JSON object")
 end)
@@ -390,8 +434,10 @@ test("turn: right code passes, then the step can be marked", function()
 end)
 test("turn: an old mark without passing checks does not count", function()
   local dir = demo()
-  write(dir .. "/.newcode/login-rate-limit/record.json",
-    '{"version":1,"story":"login-rate-limit","revision":1,"status":"open","steps":{"decide":{"state":"understood","revision":1}}}')
+  write(
+    dir .. "/.newcode/login-rate-limit/record.json",
+    '{"version":1,"story":"login-rate-limit","revision":1,"status":"open","steps":{"decide":{"state":"understood","revision":1}}}'
+  )
   local panel = session(dir)
   has(text(panel), "○ 4  Decide who is blocked")
   vim.cmd("Newcode")
@@ -431,7 +477,9 @@ test("turn: a loop that never ends is stopped, with no process left", function()
   write_turn(code, { "  while (true) {}" })
   wait_for(panel, "Is there a loop that never ends?")
   config.setup({})
-  vim.wait(300, function() return false end)
+  vim.wait(300, function()
+    return false
+  end)
   local left = vim.system({ "pgrep", "-f", dir }, { text = true }):wait()
   eq("", left.stdout)
   vim.cmd("Newcode")
@@ -458,13 +506,19 @@ local function boxes(ids)
 end
 local function drawn(nodes, edges, selected)
   local lines = graph.render(nodes, edges, selected).lines
-  return "\n" .. table.concat(vim.tbl_map(function(line)
-    return (line:gsub("%s+$", ""))
-  end, lines), "\n") .. "\n"
+  return "\n"
+    .. table.concat(
+      vim.tbl_map(function(line)
+        return (line:gsub("%s+$", ""))
+      end, lines),
+      "\n"
+    )
+    .. "\n"
 end
 
 test("graph: a fork, with the selected box in bold", function()
-  eq([[
+  eq(
+    [[
 
                      ╭───╮
                 ┌───▶│ c │
@@ -474,16 +528,26 @@ test("graph: a fork, with the selected box in bold", function()
 ┗━━━┛     ╰───╯ └───▶│ d │
                      │   │
                      ╰───╯
-]], drawn(boxes({ "a", "b", "c", "d" }), { { "a", "b" }, { "b", "c" }, { "b", "d" } }, "a"))
+]],
+    drawn(boxes({ "a", "b", "c", "d" }), { { "a", "b" }, { "b", "c" }, { "b", "d" } }, "a")
+  )
 end)
 test("graph: circles, repeated and unknown edges never break it", function()
-  local text_now = drawn(boxes({ "a", "b", "c" }), { { "a", "b" }, { "b", "a" }, { "a", "b" }, { "a", "a" }, { "b", "x" }, { "b", "c" }, { "c", "a" } }, "a")
+  local text_now = drawn(
+    boxes({ "a", "b", "c" }),
+    { { "a", "b" }, { "b", "a" }, { "a", "b" }, { "a", "a" }, { "b", "x" }, { "b", "c" }, { "c", "a" } },
+    "a"
+  )
   for _, part in ipairs({ " a ", " b ", " c ", "▶", "◀" }) do
     has(text_now, part)
   end
 end)
 test("graph: every line has the same width, also with wide text", function()
-  local nodes = { { id = 1, label = "日本語 ñ", note = "x" }, { id = 2, label = ("long "):rep(20) }, { id = 3, label = "a\nb" } }
+  local nodes = {
+    { id = 1, label = "日本語 ñ", note = "x" },
+    { id = 2, label = ("long "):rep(20) },
+    { id = 3, label = "a\nb" },
+  }
   local drawing = graph.render(nodes, { { 1, 2 }, { 1, 3 } }, 2)
   for _, line in ipairs(drawing.lines) do
     eq(drawing.width, vim.fn.strdisplaywidth(line))
@@ -522,7 +586,9 @@ test("map: follows the story, and closing it keeps the story open", function()
   has(text(map), "✓ 2 understood")
   has(text(map), "▶ 3")
   vim.cmd("close")
-  vim.wait(100, function() return false end)
+  vim.wait(100, function()
+    return false
+  end)
   eq(true, require("newcode.view").is_open())
   press("<Space>vm")
   has(text(vim.api.nvim_get_current_win()), "▶ 3")
@@ -595,7 +661,9 @@ test("help: hints, then gaps, then the AI, one at a time", function()
   notes = {}
   press("<Space>vh")
   has(notes[1], "no more help")
-  vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
   wait_for(panel, "All checks pass")
   eq("ai", turn().written_by)
   vim.cmd("Newcode")
@@ -636,7 +704,10 @@ test("check: the config decides where you get a turn", function()
   eq({}, with({ decide = "rules", always = { "src/auth/**" } }))
   has(with({ never = { "src/auth/**" } })[1], "the config gives no turn in this path")
   has(with({ decide = "rules", always = { "src/other/**" } })[1], "only in `always` paths")
-  eq({ "The config always gives a turn here, but the story has none: src/config.ts" }, with({ always = { "src/config.ts" } }))
+  eq(
+    { "The config always gives a turn here, but the story has none: src/config.ts" },
+    with({ always = { "src/config.ts" } })
+  )
 end)
 
 -- The command line of the skill -------------------------------------------------
@@ -654,12 +725,15 @@ end
 local function fake_claude(reply, code)
   local dir = vim.fn.tempname()
   write(dir .. "/reply.json", type(reply) == "table" and vim.json.encode(reply) or reply)
-  write(dir .. "/claude", ([[#!/bin/sh
+  write(
+    dir .. "/claude",
+    ([[#!/bin/sh
 printf '%%s\n' "$@" > '%s/args'
 cat > '%s/input'
 cat '%s/reply.json'
 exit %d
-]]):format(dir, dir, dir, code or 0))
+]]):format(dir, dir, dir, code or 0)
+  )
   vim.uv.fs_chmod(dir .. "/claude", 493)
   config.setup({ agent = { cmd = dir .. "/claude", model = "test", timeout = 5000 } })
   return dir
@@ -696,8 +770,10 @@ test("talk: an answer is compared, and a missing idea is never revealed", functi
   has(text(panel), "Think about where each server counts.")
   assert(not text(panel):find("has its own Map", 1, true), "the missing idea was revealed")
   local entry = saved_record(dir).questions[1]
-  eq({ "check-first", "ai", "10 tries", { "ten" }, "ai", 1 },
-    { entry.step, entry.from, entry.answer, entry.ideas_found, entry.compared_by, entry.tries })
+  eq(
+    { "check-first", "ai", "10 tries", { "ten" }, "ai", 1 },
+    { entry.step, entry.from, entry.answer, entry.ideas_found, entry.compared_by, entry.tries }
+  )
   local args = read(fake .. "/args")
   for _, flag in ipairs({ "--safe-mode", "--strict-mcp-config", "dontAsk", "Read(**/.env)", "--no-session-persistence" }) do
     has(args, flag)
@@ -707,7 +783,9 @@ test("talk: an answer is compared, and a missing idea is never revealed", functi
   press("<Space>vr")
   eq("10 tries", vim.api.nvim_get_current_line())
   type_and_send("10, each server counts alone")
-  vim.wait(3000, function() return (saved_record(dir).questions[1] or {}).tries == 2 end, 20)
+  vim.wait(3000, function()
+    return (saved_record(dir).questions[1] or {}).tries == 2
+  end, 20)
   eq(1, #saved_record(dir).questions)
   vim.cmd("Newcode")
   config.setup({ agent = false })
@@ -800,7 +878,9 @@ test("talk: closing the story while the AI thinks is safe", function()
   press("]n]n]n]n]n<Space>vr")
   type_and_send("my answer")
   vim.cmd("Newcode")
-  vim.wait(400, function() return false end)
+  vim.wait(400, function()
+    return false
+  end)
   eq("", vim.system({ "pgrep", "-f", fake }, { text = true }):wait().stdout)
   eq("my answer", saved_record(dir).questions[1].answer)
   config.setup({ agent = false })
@@ -856,7 +936,9 @@ test("compare: both versions, and the choice goes in the record", function()
   has(text(code), "failures.set(key, recent)")
   eq("ai", saved_record(dir).turns.decide.kept)
   eq("developer", saved_record(dir).turns.decide.written_by)
-  vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
   wait_for(panel, "All checks pass")
   press("<Space>vc")
   has(text(panel), "It is the same as yours.")
@@ -871,7 +953,9 @@ test("compare: closing its window, or the AI wrote it", function()
   wait_for(panel, "compare with the AI version")
   press("<Space>vc")
   vim.api.nvim_win_close(vim.api.nvim_tabpage_list_wins(0)[3], true)
-  vim.wait(200, function() return false end)
+  vim.wait(200, function()
+    return false
+  end)
   eq(true, require("newcode.view").is_open())
   assert(not text(panel):find("Keep mine", 1, true))
   vim.cmd("Newcode")
@@ -880,7 +964,11 @@ end)
 local exercise = {
   goal = "Remember when each wrong password happened.",
   hints = { "Look at the Map.", "Keep the old times too." },
-  gaps = { { find = "?? []", ask = "And the first time?" }, { find = "times", ask = "twice, so not usable" }, { find = "Date.now()", ask = "What do we save?" } },
+  gaps = {
+    { find = "?? []", ask = "And the first time?" },
+    { find = "times", ask = "twice, so not usable" },
+    { find = "Date.now()", ask = "What do we save?" },
+  },
   compare = "Creates a new list each time.",
   test_file = "src/auth/login.test.ts",
   tests = { "no failures: allowed", "5 failures in a minute: blocked", "the 6th wrong password gets 429", "invented" },
@@ -923,7 +1011,9 @@ test("swap: you get the code you choose, the AI writes the old one", function()
   notes = {}
   press("Vj<Space>vx")
   has(text(panel), "the AI prepares your new turn")
-  vim.wait(9000, function() return #notes > 0 end, 20)
+  vim.wait(9000, function()
+    return #notes > 0
+  end, 20)
   -- Only tests that pass with the code and fail without it are kept.
   has(notes[1], "your new turn is ready, with 2 checks")
   has(text(panel), "Step 3 of 6")
@@ -944,7 +1034,9 @@ test("swap: you get the code you choose, the AI writes the old one", function()
   has(text(panel), "3  Remember each failure  you")
   local buf = vim.api.nvim_win_get_buf(code)
   vim.api.nvim_buf_set_lines(buf, 5, 6, false, { "  failures.set(key, [...(failures.get(key) ?? []), Date.now()])" })
-  vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
   wait_for(panel, "All checks pass")
   press("]n")
   has(text(panel), "You swapped this turn, so the AI wrote this part.")
@@ -960,7 +1052,9 @@ test("swap: back to the first turn needs no AI", function()
   vim.api.nvim_win_set_cursor(code, { 6, 4 })
   notes = {}
   press("Vj<Space>vx")
-  vim.wait(9000, function() return #notes > 0 end, 20)
+  vim.wait(9000, function()
+    return #notes > 0
+  end, 20)
   os.remove(fake .. "/args")
   press("]n")
   vim.api.nvim_win_set_cursor(code, { 10, 4 })
@@ -983,21 +1077,31 @@ test("swap: three turns in a row keep the story right", function()
   vim.api.nvim_win_set_cursor(code, { 6, 4 })
   notes = {}
   press("Vj<Space>vx")
-  vim.wait(9000, function() return #notes > 0 end, 20)
+  vim.wait(9000, function()
+    return #notes > 0
+  end, 20)
   press("]n]n")
   eq("login.ts:8", at(code))
   notes = {}
   press("Vjjj<Space>vx") -- a selection, not a function
-  vim.wait(9000, function() return #notes > 0 end, 20)
+  vim.wait(9000, function()
+    return #notes > 0
+  end, 20)
   has(notes[1], "your new turn is ready")
   has(text(panel), "5  Check before the password  you")
   for _, other in ipairs({ "3  Remember each failure  you", "4  Decide who is blocked  you" }) do
     assert(not text(panel):find(other, 1, true), other)
   end
-  has(file_text(dir, "src/auth/login.ts"), 'export async function login(req: LoginRequest) {\n  throw new Error("newcode: your turn")\n\n')
+  has(
+    file_text(dir, "src/auth/login.ts"),
+    'export async function login(req: LoginRequest) {\n  throw new Error("newcode: your turn")\n\n'
+  )
   has(file_text(dir, "src/auth/rate-limit.ts"), "failures.set(key, [...times, Date.now()])")
-  eq({ from = { "decide" }, to = "check-first", count = 1 },
-    { from = saved_record(dir).swap.from, to = saved_record(dir).swap.turns[1].to, count = #saved_record(dir).swap.turns })
+  eq({ from = { "decide" }, to = "check-first", count = 1 }, {
+    from = saved_record(dir).swap.from,
+    to = saved_record(dir).swap.turns[1].to,
+    count = #saved_record(dir).swap.turns,
+  })
   vim.cmd("Newcode")
   config.setup({ agent = false })
 end)
@@ -1038,14 +1142,18 @@ test("swap: when the AI fails, or you close the story, the files stay as they we
   vim.api.nvim_win_set_cursor(code, { 6, 4 })
   notes = {}
   press("Vj<Space>vx")
-  vim.wait(5000, function() return #notes > 0 end, 20)
+  vim.wait(5000, function()
+    return #notes > 0
+  end, 20)
   has(notes[1], "no swap: Overloaded")
   assert(not text(panel):find("prepares your new turn", 1, true))
   local fake = prepared()
   write(fake .. "/claude", "#!/bin/sh\nsleep 20\n")
   press("Vj<Space>vx")
   vim.cmd("Newcode")
-  vim.wait(400, function() return false end)
+  vim.wait(400, function()
+    return false
+  end)
   eq(before, file_text(dir, "src/auth/rate-limit.ts"))
   eq(nil, saved_record(dir).swap)
   config.setup({ agent = false })
@@ -1090,7 +1198,9 @@ test("approve: a file that is not saved stops it, and hidden lines are recorded"
   choose(panel, "Approve anyway, without git")
   has(notes[1], "save src/config.ts first")
   eq(true, require("newcode.view").is_open())
-  vim.api.nvim_buf_call(buf, function() vim.cmd("silent undo") end)
+  vim.api.nvim_buf_call(buf, function()
+    vim.cmd("silent undo")
+  end)
   vim.bo[buf].modified = false
   choose(panel, "Approve anyway, without git")
   eq({ "Not in the story: 1 line, src/extra.ts:1" }, saved_record(dir).not_explained)
@@ -1150,7 +1260,10 @@ test("skill: settings are checked and shown, but never run before they are allow
   code, out = cli("settings", test_file)
   eq(1, code)
   has(out, "cmd must be a list")
-  write(dir .. "/.newcode/config.json", vim.json.encode({ tests = { { files = "**/*.ts", cmd = { "touch", touched, "{path}" }, env = { A = "b c" } } } }))
+  write(
+    dir .. "/.newcode/config.json",
+    vim.json.encode({ tests = { { files = "**/*.ts", cmd = { "touch", touched, "{path}" }, env = { A = "b c" } } } })
+  )
   code, out = cli("settings", test_file)
   eq(0, code)
   has(out, "Nothing was run")
@@ -1213,7 +1326,10 @@ test("skill: rules show the options of the developer", function()
   local dir = demo()
   local _, out = cli("rules", dir)
   has(out, "defaults, the plugin did not run yet")
-  write(state_home .. "/nvim/newcode/options.json", vim.json.encode({ your_turn = { max_lines = 3, never = { "docs/**" } } }))
+  write(
+    state_home .. "/nvim/newcode/options.json",
+    vim.json.encode({ your_turn = { max_lines = 3, never = { "docs/**" } } })
+  )
   _, out = cli("rules", dir)
   has(out, "from the developer's Neovim")
   has(out, "turn limits:     3 lines, 60 words")
@@ -1227,7 +1343,10 @@ test("check: the stub must be alone between from and to", function()
   local story = load(dir)
   local path = dir .. "/src/auth/rate-limit.ts"
   write(path, (read(path):gsub("  throw", "  // note\n  throw")))
-  eq({ 'Step "Decide who is blocked": from and to must be the lines just before and after the stub' }, problems(dir, story))
+  eq(
+    { 'Step "Decide who is blocked": from and to must be the lines just before and after the stub' },
+    problems(dir, story)
+  )
 end)
 test("runner: skipped, missing, nested and repeated tests", function()
   local out = require("newcode.runner").parse(table.concat({
@@ -1245,8 +1364,10 @@ test("runner: skipped, missing, nested and repeated tests", function()
   local function state(name)
     return out[name] and out[name].state
   end
-  eq({ "pass", "missing", "pass", "fail", "pass", "fail" },
-    { state("plain"), state("skipped"), state("nested"), state("twice"), state("vitest name"), state("with # hash") })
+  eq(
+    { "pass", "missing", "pass", "fail", "pass", "fail" },
+    { state("plain"), state("skipped"), state("nested"), state("twice"), state("vitest name"), state("with # hash") }
+  )
   eq(nil, state("never written"))
   eq("2", out["with # hash"].actual)
 end)
@@ -1280,7 +1401,9 @@ test("runner: TeamCity output of PHPUnit", function()
   eq(nil, out.testNeverWritten)
 end)
 test("runner: JUnit XML, with everything that can confuse a reader", function()
-  local out = require("newcode.runner").read("junit", [==[<?xml version="1.0"?><!-- <testcase name="comment"/> -->
+  local out = require("newcode.runner").read(
+    "junit",
+    [==[<?xml version="1.0"?><!-- <testcase name="comment"/> -->
 <testsuites><testsuite name="s" tests="9">
 <testcase classname="tests.A" name="test_good" time="0.1" />
 <testcase name='single &amp; "quotes" &#60;&#x3E;' classname='x'></testcase>
@@ -1290,14 +1413,25 @@ test("runner: JUnit XML, with everything that can confuse a reader", function()
 <testcase name="test_notrun" status="notrun" />
 <testcase name="test_many[1]"/><testcase name="test_many[2]"><failure message="no"/></testcase>
 <testcase name="test_out"><system-out><![CDATA[ <testcase name="cdata"/><failure message="x"/> ]]></system-out></testcase>
-<testcase name="cut in the mid]==])
-  local function state(name) return (out[name] or {}).state end
+<testcase name="cut in the mid]==]
+  )
+  local function state(name)
+    return (out[name] or {}).state
+  end
   eq({ "pass", "pass", "fail", "fail", "missing", "missing", "fail", "pass" }, {
-    state("test_good"), state('single & "quotes" <>'), state("test_bad"), state("test_error"),
-    state("test_skip"), state("test_notrun"), state("test_many"), state("test_many[1]"),
+    state("test_good"),
+    state('single & "quotes" <>'),
+    state("test_bad"),
+    state("test_error"),
+    state("test_skip"),
+    state("test_notrun"),
+    state("test_many"),
+    state("test_many[1]"),
   })
   eq({ "a > b > c", "ValueError" }, { out.test_bad.message, out.test_error.message })
-  for _, name in ipairs({ "comment", "cdata", "fake" }) do eq(nil, out[name]) end
+  for _, name in ipairs({ "comment", "cdata", "fake" }) do
+    eq(nil, out[name])
+  end
 end)
 test("runner: a report in a file, never an old one", function()
   local dir = vim.fn.tempname()
@@ -1305,20 +1439,37 @@ test("runner: a report in a file, never an old one", function()
   write(dir .. "/app/tests/a_test.x", "")
   local function run(cmd, rule)
     local done
-    rule = vim.tbl_extend("force", { files = "**/*.x", needs = { "nope", "Makefile" }, cmd = cmd, format = "junit" }, rule or {})
-    require("newcode.runner").run({ root = dir, file = "app/tests/a_test.x", rules = { rule }, timeout = 5000, names = { "t" } }, function(res) done = res end)
-    vim.wait(5000, function() return done end, 10)
+    rule = vim.tbl_extend(
+      "force",
+      { files = "**/*.x", needs = { "nope", "Makefile" }, cmd = cmd, format = "junit" },
+      rule or {}
+    )
+    require("newcode.runner").run(
+      { root = dir, file = "app/tests/a_test.x", rules = { rule }, timeout = 5000, names = { "t" } },
+      function(res)
+        done = res
+      end
+    )
+    vim.wait(5000, function()
+      return done
+    end, 10)
     return done
   end
   local xml = '<testsuite><testcase name="t"/></testsuite>'
-  eq("pass", run({ "sh", "-c", "pwd > cwd; printf '%s' \"$X\" > \"$0\"", "{report_path}" }, { env = { X = xml } }).results.t.state)
+  eq(
+    "pass",
+    run({ "sh", "-c", 'pwd > cwd; printf \'%s\' "$X" > "$0"', "{report_path}" }, { env = { X = xml } }).results.t.state
+  )
   has(read(dir .. "/app/cwd"), "/app")
   eq(nil, vim.uv.fs_stat(dir .. "/.newcode/tmp/report.xml"))
   eq("pass", run({ "echo", xml }).results.t.state)
   write(dir .. "/app/out/TEST-1.xml", xml)
   vim.uv.fs_utime(dir .. "/app/out/TEST-1.xml", 1000, 1000)
   has(run({ "echo", "BUILD FAILED" }, { report = "out/*.xml" }).error, "No check could run. BUILD FAILED")
-  eq("pass", run({ "sh", "-c", "printf '%s' '" .. xml .. "' > out/TEST-2.xml" }, { report = "out/*.xml" }).results.t.state)
+  eq(
+    "pass",
+    run({ "sh", "-c", "printf '%s' '" .. xml .. "' > out/TEST-2.xml" }, { report = "out/*.xml" }).results.t.state
+  )
 end)
 test("runner: pytest is found in the environment of the project", function()
   local dir = vim.fn.tempname()
@@ -1348,9 +1499,27 @@ local function settings(dir, data)
 end
 
 test("project: wrong settings are explained, and only some keys exist", function()
-  local function errors(data) return table.concat(project.validate(data), "\n") end
-  eq("", errors({ tests = { { files = "**/*.rb", cmd = { "rspec" }, format = "junit", env = { A_B = "1" }, needs = { "Gemfile" }, report = "out/*.xml" } },
-    test_timeout = 60000, always_main = { "db/**" }, your_turn = { max_lines = 5, decide = "me" } }))
+  local function errors(data)
+    return table.concat(project.validate(data), "\n")
+  end
+  eq(
+    "",
+    errors({
+      tests = {
+        {
+          files = "**/*.rb",
+          cmd = { "rspec" },
+          format = "junit",
+          env = { A_B = "1" },
+          needs = { "Gemfile" },
+          report = "out/*.xml",
+        },
+      },
+      test_timeout = 60000,
+      always_main = { "db/**" },
+      your_turn = { max_lines = 5, decide = "me" },
+    })
+  )
   has(errors({ agent = { cmd = "evil" } }), "agent is not a project setting")
   has(errors({ record = "git" }), "record is not a project setting")
   has(errors({ tests = { { files = "*.rb", cmd = "rspec; rm x" } } }), "cmd must be a list")
@@ -1403,7 +1572,15 @@ end)
 test("project: allowed settings run the checks, and :Newcode approve asks again", function()
   config.setup({ tests = {} })
   local dir = demo()
-  settings(dir, { tests = { { files = "**/*.test.ts", cmd = { "node", "--test", "--test-reporter=junit", "--test-reporter-destination={report}", "{path}" }, format = "junit" } } })
+  settings(dir, {
+    tests = {
+      {
+        files = "**/*.test.ts",
+        cmd = { "node", "--test", "--test-reporter=junit", "--test-reporter-destination={report}", "{path}" },
+        format = "junit",
+      },
+    },
+  })
   asked, answer = {}, 2
   local panel, code = session(dir)
   press("]n]n]n]n")
@@ -1412,7 +1589,9 @@ test("project: allowed settings run the checks, and :Newcode approve asks again"
   answer = 1
   vim.cmd("Newcode approve")
   eq(2, #asked)
-  vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
   wait_for(panel, "All checks pass")
   write_turn(code, no_window)
   wait_for(panel, "✗ 5 old failures: allowed")
@@ -1450,7 +1629,10 @@ test("runner: finds the application in a subfolder, and fills {path}", function(
   write(dir .. "/backend/tests/A/BTest.php", "")
   local command = require("newcode.runner").command
   local cmd, at_dir, rule = command(config.options.tests, dir, "backend/tests/A/BTest.php")
-  eq({ { "vendor/bin/phpunit", "--teamcity", dir .. "/backend/tests/A/BTest.php" }, dir .. "/backend", "teamcity" }, { cmd, at_dir, rule.format })
+  eq(
+    { { "vendor/bin/phpunit", "--teamcity", dir .. "/backend/tests/A/BTest.php" }, dir .. "/backend", "teamcity" },
+    { cmd, at_dir, rule.format }
+  )
   local docker = { { files = "**/*.php", needs = "vendor/bin/phpunit", cmd = { "docker", "exec", "app", "{path}" } } }
   eq({ "docker", "exec", "app", "tests/A/BTest.php" }, (command(docker, dir, "backend/tests/A/BTest.php")))
   eq(nil, (command(config.options.tests, dir, "tests/OtherTest.php")))
@@ -1477,10 +1659,15 @@ test("php: a wrong rule fails, the right one passes, and gaps keep the class who
   eq("ReminderPolicy.php:11", at(code))
   local function save_body(body)
     local buf = vim.api.nvim_win_get_buf(code)
-    local place = { from = "    public function needsReminder(Ticket $ticket, \\DateTimeImmutable $now): bool\n    {", to = "    }" }
+    local place = {
+      from = "    public function needsReminder(Ticket $ticket, \\DateTimeImmutable $now): bool\n    {",
+      to = "    }",
+    }
     local _, last, inner = anchor.resolve(vim.api.nvim_buf_get_lines(buf, 0, -1, false), place)
     vim.api.nvim_buf_set_lines(buf, inner, last - 1, false, body)
-    vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+    vim.api.nvim_win_call(code, function()
+      vim.cmd("silent write")
+    end)
   end
   -- The likely mistake: forget the last reminder, so a mail goes out every day.
   save_body({ "        return $ticket->isOpen && $ticket->updatedAt <= $now->modify('-3 days');" })
@@ -1492,27 +1679,36 @@ test("php: a wrong rule fails, the right one passes, and gaps keep the class who
   has(text(code), "    {\n        $limit = $now->modify('-' . _1_ . ' days');")
   has(text(code), "$lastContact _3_;\n    }\n}")
   press("<Space>vh")
-  vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
   wait_for(panel, "All checks pass")
   vim.cmd("Newcode")
 end)
 test("php: when PHPUnit cannot start, you see why, and it is not your failed run", function()
   local dir = demo("php")
   local tool = dir .. "/vendor/bin/phpunit"
-  write(tool, "#!/bin/sh\necho 'PHPUnit requires the \"dom\", \"mbstring\" extensions, but the \"mbstring\" extension is not available.'\nexit 1\n")
+  write(
+    tool,
+    '#!/bin/sh\necho \'PHPUnit requires the "dom", "mbstring" extensions, but the "mbstring" extension is not available.\'\nexit 1\n'
+  )
   vim.uv.fs_chmod(tool, 493)
   vim.cmd.cd(dir)
   vim.cmd("edit src/Ticket.php")
   vim.cmd("Newcode")
   local panel, code = unpack(vim.api.nvim_tabpage_list_wins(0))
   press("]n]n]n")
-  vim.api.nvim_win_call(code, function() vim.cmd("silent write") end)
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
   wait_for(panel, 'No check could run. PHPUnit requires the "dom", "mbstring" extensions')
   assert(not text(panel):find("did not run", 1, true))
   has(text(panel), "○ 3  Decide who gets a mail")
   notes = {}
   press("<Space>vd")
-  vim.wait(3000, function() return #notes > 0 end, 20)
+  vim.wait(3000, function()
+    return #notes > 0
+  end, 20)
   has(notes[1], "step not marked. No check could run.")
   local saved = vim.json.decode(read(dir .. "/.newcode/ticket-reminders/record.json"))
   eq({ nil, {} }, { saved.steps.decide, saved.turns })
@@ -1678,7 +1874,11 @@ local function second_story(dir, change, saved)
   write(folder .. "/story.json", vim.json.encode(story))
   vim.uv.fs_utime(folder .. "/story.json", 1000, 1000)
   if saved then
-    saved = vim.tbl_extend("keep", saved, { version = 1, story = "second", revision = 1, status = "open", steps = vim.empty_dict() })
+    saved = vim.tbl_extend(
+      "keep",
+      saved,
+      { version = 1, story = "second", revision = 1, status = "open", steps = vim.empty_dict() }
+    )
     write(folder .. "/record.json", vim.json.encode(saved))
   end
   return folder
@@ -1701,7 +1901,11 @@ test("list: each story shows its title, its status and its folder, newest first"
 end)
 test("list: a skipped step is not understood, and the list says so", function()
   local dir = demo()
-  second_story(dir, nil, { steps = { why = seen("understood"), numbers = seen("skipped"), remember = seen("skipped") } })
+  second_story(
+    dir,
+    nil,
+    { steps = { why = seen("understood"), numbers = seen("skipped"), remember = seen("skipped") } }
+  )
   eq("Second story · 1 of 6 steps understood, 2 skipped · second", listed(dir)[2])
 end)
 test("list: approved and sent back win over the steps, until the AI revises the story", function()

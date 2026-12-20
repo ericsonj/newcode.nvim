@@ -92,7 +92,8 @@ local function rules(path)
   local root = root_of(path or vim.fn.getcwd())
   keep_private(root)
   local settings = enter(root)
-  local head = vim.trim(vim.system({ "git", "-C", root, "rev-parse", "--verify", "HEAD" }, { text = true }):wait().stdout or "")
+  local head =
+    vim.trim(vim.system({ "git", "-C", root, "rev-parse", "--verify", "HEAD" }, { text = true }):wait().stdout or "")
   local turn = options.your_turn
   local function list(items)
     return #items == 0 and "none" or table.concat(items, "  ")
@@ -100,9 +101,17 @@ local function rules(path)
   say("repository:      " .. root)
   say("HEAD:            " .. (head ~= "" and head or "no commit yet. Ask the developer to make a first commit."))
   local changed = head ~= "" and git.changed_files(root, head) or {}
-  say(("not committed:   %d files%s"):format(#changed, #changed > 0 and ": " .. table.concat(vim.list_slice(changed, 1, 10), ", ") or ""))
+  say(
+    ("not committed:   %d files%s"):format(
+      #changed,
+      #changed > 0 and ": " .. table.concat(vim.list_slice(changed, 1, 10), ", ") or ""
+    )
+  )
   say("options:         " .. (custom and "from the developer's Neovim" or "defaults, the plugin did not run yet"))
-  say("project file:    " .. (not settings and "none" or settings.trusted and ".newcode/config.json, allowed" or "not allowed yet"))
+  say(
+    "project file:    "
+      .. (not settings and "none" or settings.trusted and ".newcode/config.json, allowed" or "not allowed yet")
+  )
   say("who picks turns: " .. turn.decide)
   say(("turn limits:     %d lines, %d words"):format(turn.max_lines, turn.max_words))
   say("always a turn:   " .. list(turn.always))
@@ -152,7 +161,13 @@ local function check_story(path)
   local function amount(n, word)
     return ("%d %s%s"):format(n, word, n == 1 and "" or "s")
   end
-  say(("OK: %s explained in %s and %s."):format(amount(#source.changed, "file"), amount(steps, "main step"), amount(details, "detail")))
+  say(
+    ("OK: %s explained in %s and %s."):format(
+      amount(#source.changed, "file"),
+      amount(steps, "main step"),
+      amount(details, "detail")
+    )
+  )
 end
 
 local function run_tests(root, step)
@@ -236,7 +251,9 @@ local function prove(path)
   if bad then
     stop(1, "Not proven. Fix the story, the stub or the tests.")
   end
-  say(turns == 0 and "OK: this story has no turn." or "OK: every check fails with the stub and passes with the solution.")
+  say(
+    turns == 0 and "OK: this story has no turn." or "OK: every check fails with the stub and passes with the solution."
+  )
 end
 
 ---The instructions to write the settings of a project.
@@ -281,7 +298,10 @@ local function settings(path)
     say("Report: " .. (rule.report and vim.fs.joinpath(dir, rule.report) or extra.report .. ", or what it prints"))
   end
   say("Run it yourself, then read the result with: read " .. (rule.format or "tap") .. " <file>")
-  say(found.trusted and "The developer allowed these settings." or "The developer must allow these settings in Neovim. It asks when a story opens.")
+  say(
+    found.trusted and "The developer allowed these settings."
+      or "The developer must allow these settings in Neovim. It asks when a story opens."
+  )
 end
 
 ---Show the tests that the plugin finds in a report or in an output.
@@ -304,7 +324,10 @@ end
 local commands = { rules = rules, check = check_story, prove = prove, setup = setup, settings = settings, read = read }
 local command = commands[arg[1]]
 if not command then
-  stop(2, "Use: story.lua rules | check <story.json> | prove <story.json> | setup | settings <test file> | read <format> <file>")
+  stop(
+    2,
+    "Use: story.lua rules | check <story.json> | prove <story.json> | setup | settings <test file> | read <format> <file>"
+  )
 end
 command(arg[2], arg[3])
 stop(0)

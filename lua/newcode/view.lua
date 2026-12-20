@@ -1107,9 +1107,12 @@ local function create_autocmds()
       end
     end,
   })
-  vim.api.nvim_create_autocmd("VimLeavePre", { group = S.group, callback = function()
-    process.stop()
-  end })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = S.group,
+    callback = function()
+      process.stop()
+    end,
+  })
   vim.api.nvim_create_autocmd("ColorScheme", { group = S.group, callback = highlights })
   vim.api.nvim_create_autocmd("WinResized", {
     group = S.group,
@@ -1205,7 +1208,10 @@ function M.open(session)
   go(start)
   for _, step in ipairs(S.steps) do
     if step.your_turn and not config.options.blocked and not S.can_verify(step) then
-      vim.notify("newcode: this project has no test command, so nothing can verify your code. See :Newcode setup", vim.log.levels.WARN)
+      vim.notify(
+        "newcode: this project has no test command, so nothing can verify your code. See :Newcode setup",
+        vim.log.levels.WARN
+      )
       break
     end
   end

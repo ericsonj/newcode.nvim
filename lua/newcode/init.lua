@@ -73,6 +73,7 @@ local function open_story(root, item)
   if not source then
     return notify(tostring(err), vim.log.levels.ERROR)
   end
+  local problems, only_spaces = check.run(story, source, options)
   require("newcode.view").open({
     root = root,
     dir = item.dir,
@@ -80,7 +81,8 @@ local function open_story(root, item)
     record = record,
     source = source,
     base_cache = cache,
-    problems = check.run(story, source, options),
+    problems = problems,
+    only_spaces = only_spaces,
   })
 end
 

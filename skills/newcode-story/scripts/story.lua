@@ -146,7 +146,10 @@ local function check_story(path)
   if not source then
     stop(1, tostring(err))
   end
-  local problems = check.run(story, source, options)
+  local problems, only_spaces = check.run(story, source, options)
+  for _, found in ipairs(only_spaces) do
+    say(found.text)
+  end
   if #problems > 0 then
     say(("%d problem%s:"):format(#problems, #problems == 1 and "" or "s"))
     for _, problem in ipairs(problems) do

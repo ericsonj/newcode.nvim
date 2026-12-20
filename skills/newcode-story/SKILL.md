@@ -120,6 +120,7 @@ Boxes are the parts that changed, plus the unchanged parts they need (without `s
 - `from` and `to` are complete lines, copied exactly, with their spaces.
 - `from` must appear once in the file. If it repeats (like `    {` in PHP), use several lines: `"    public function a(): int\n    {"`.
 - Deleted lines with nothing new beside them need `"side": "old"`.
+- `check` says `Only spaces changed` for lines that need no explanation. But spaces can change what the code does: the indentation in Python or YAML, or a text in quotes. Then explain those lines in a step.
 - Without `from`, the entry is the whole file. Do not use it to hide: a whole file as a detail needs a true summary.
 
 ## Set up a project

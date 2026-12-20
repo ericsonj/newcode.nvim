@@ -87,7 +87,7 @@ In this step, the first `code` entry marks the place to write: `from` is the lin
 
 The plugin compares the story with the real `git diff`, new files included. If a check fails, it shows the problem.
 
-1. **Nothing is hidden.** Every added line belongs to a step or a detail. A deletion with no new line beside it needs its own `"side": "old"` entry. The rest is listed as "not in the story".
+1. **Nothing is hidden.** Every added line belongs to a step or a detail. A deletion with no new line beside it needs its own `"side": "old"` entry. The rest is listed as "not in the story". Lines where only spaces changed need no explanation, like with `git diff -w`: the plugin says how many there are in each file.
 2. **Protected paths.** Code in an `always_main` path cannot be a detail.
 3. **Anchors work.** Each `from` is found once. Each gap is found once.
 4. **Your turn fits.** The solution respects `max_lines` and `max_words`, and the stub is alone between `from` and `to`.

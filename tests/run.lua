@@ -1845,6 +1845,90 @@ test("view: saving a file checks the story again", function()
   eq(1, #vim.fn.getqflist())
   vim.cmd("Newcode")
 end)
+-- Only spaces ------------------------------------------------------------------
+
+---Change the text of a project file and save it.
+local function change(dir, file, pattern, to)
+  local new, times = read(dir .. "/" .. file):gsub(pattern, to)
+  assert(times > 0, pattern .. " not in " .. file)
+  write(dir .. "/" .. file, new)
+end
+---What the check finds: the problems, and the lines where only spaces changed.
+local function found(dir)
+  local story = load(dir)
+  local real, only_spaces = check.run(story, assert(check.source(dir, story.base, {})), config.options)
+  local function texts(list)
+    return vim.tbl_map(function(item)
+      return item.text
+    end, list)
+  end
+  return { texts(real), texts(only_spaces) }
+end
+
+test("spaces: an added line and an equal line do not count", function()
+  local old, new = { "a", "  b", "c" }, { "x", "a", "b", "c" }
+  eq({ 3 }, require("newcode.spaces").changed(old, new, { [2] = 1, [3] = 2, [4] = 3 }))
+end)
+test("spaces: one line for each file, and it is not a problem", function()
+  local dir = demo()
+  change(dir, "src/auth/session.ts", "\n  ", "\n    ")
+  change(dir, "src/http.ts", "\n  ", "\n\t")
+  local problems_now, only_spaces = unpack(found(dir))
+  eq({}, problems_now)
+  eq("Only spaces changed: 4 lines, src/auth/session.ts:6", only_spaces[1])
+  has(only_spaces[2], "src/http.ts")
+  eq(2, #only_spaces)
+end)
+test("spaces: real changes between them are still not explained", function()
+  local dir = demo()
+  change(dir, "src/auth/session.ts", "\n  ", "\n    ")
+  change(dir, "src/auth/session.ts", "return id", "return user.id")
+  change(dir, "src/auth/session.ts", "    sessions.delete%(sessionId%)\n", "")
+  eq({
+    { "Not in the story: 1 line, src/auth/session.ts:8", "Not in the story: 1 deleted line, src/auth/session.ts:12" },
+    { "Only spaces changed: 2 lines, src/auth/session.ts:6" },
+  }, found(dir))
+end)
+test("spaces: a new block is a real change, the old code inside it is not", function()
+  local dir = demo()
+  change(dir, "src/auth/session.ts", "  (sessions.delete%(sessionId%))\n", "  if (sessionId) {\n    %1\n  }\n")
+  -- Without spaces, the two "}" at the end are equal. One is new, and the second one counts.
+  eq({
+    { "Not in the story: 1 line, src/auth/session.ts:12", "Not in the story: 1 line, src/auth/session.ts:15" },
+    { "Only spaces changed: 2 lines, src/auth/session.ts:13" },
+  }, found(dir))
+end)
+test("spaces: explained code stays explained when other lines of the file change", function()
+  local dir = demo()
+  eq({ {}, {} }, found(dir))
+  -- Without spaces, the new "  }" of login() looks the same as the old one below it.
+  change(dir, "src/auth/login.ts", "  await deleteSession", "      await deleteSession")
+  eq({ {}, { "Only spaces changed: 1 line, src/auth/login.ts:23" } }, found(dir))
+end)
+test("spaces: the story shows them apart, and approve does not count them", function()
+  local dir = demo()
+  change(dir, "src/auth/session.ts", "\n  ", "\n    ")
+  local panel, code = session(dir)
+  assert(not text(panel):find("Problems in this story", 1, true))
+  choose(panel, "Only spaces changed: 4 lines")
+  eq("session.ts:6", at(code))
+  notes = {}
+  vim.cmd("Newcode check")
+  eq({ "newcode: the story explains every change, except changes of spaces" }, notes)
+  eq({ "I", 6 }, { vim.fn.getqflist()[1].type, vim.fn.getqflist()[1].lnum })
+  vim.cmd("cclose")
+  choose(panel, "Approve")
+  has(text(panel), "Not now")
+  assert(not text(panel):find("Not explained", 1, true))
+  vim.cmd("Newcode")
+end)
+test("spaces: the command line says it, and nothing needs a fix", function()
+  local dir = demo()
+  change(dir, "src/auth/session.ts", "\n  ", "\n    ")
+  local code, out = cli("check", dir .. "/.newcode/login-rate-limit/story.json")
+  eq(0, code)
+  has(out, "Only spaces changed: 4 lines, src/auth/session.ts:6\nOK: ")
+end)
 ---The lines of the list of stories. With pick, the story with that text opens.
 local function listed(dir, pick)
   vim.cmd.edit(dir .. "/src/auth/login.ts")

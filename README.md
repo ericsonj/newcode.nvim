@@ -11,6 +11,7 @@ Works today:
 - Story on the left, the real file on the right.
 - Starts with the global view, then one step at a time.
 - Compares the story with `git diff`, without AI. Anything the story does not explain is listed.
+- Lines where only spaces changed, for example after a formatter, are one short line for each file, not a problem.
 - Your turn: you write the critical code, and its checks run when you save. A step with a failing check cannot be marked as understood, only skipped.
 - Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
 - Questions: the AI asks you, and you ask the AI. A missing idea is never revealed, only where to read again.

@@ -21,7 +21,7 @@ nvim --clean --headless -l tests/run.lua turn    # one group
 |---|---|
 | `view.lua` | The session: windows, keys, navigation. The only file that knows the screen. |
 | `panel.lua`, `graph.lua` | Build text. They change nothing. |
-| `story.lua`, `check.lua`, `anchor.lua` | Read the story and compare it with git, without AI. |
+| `story.lua`, `check.lua`, `anchor.lua`, `spaces.lua` | Read the story and compare it with git, without AI. |
 | `runner.lua`, `junit.lua`, `process.lua` | Run the checks and read the results. |
 | `agent.lua`, `talk.lua`, `swap.lua` | Everything that uses Claude. It can only read. |
 | `project.lua`, `setup.lua` | Settings of a project, and the approval of its commands. |

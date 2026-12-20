@@ -352,6 +352,12 @@ local function overview(page, state)
       page:add({ { problem.text, "NewcodeWarn", raw = true } }, problem.file and { problem = problem } or nil)
     end
   end
+  if #state.only_spaces > 0 then
+    page:blank()
+    for _, found in ipairs(state.only_spaces) do
+      page:add({ { found.text, "NewcodeMuted", raw = true } }, { problem = found })
+    end
+  end
 end
 
 local kept_words = { developer = "You kept your version.", ai = "You took the AI version." }

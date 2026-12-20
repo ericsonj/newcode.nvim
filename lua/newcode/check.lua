@@ -1,6 +1,7 @@
 -- Compares the story with the real change. No AI here, on purpose.
 local anchor = require("newcode.anchor")
 local git = require("newcode.git")
+local spaces = require("newcode.spaces")
 local story_mod = require("newcode.story")
 
 local M = {}
@@ -15,6 +16,10 @@ local function count(text, find)
     total, at = total + 1, last + 1
   end
   return total
+end
+
+local function amount(n, word)
+  return ("%d %s%s"):format(n, word, n == 1 and "" or "s")
 end
 
 ---True if a test file has a test with this name. Some tools, like RSpec, put the
@@ -34,8 +39,9 @@ end
 
 ---@param source table changed: string[], old(file): string?, new(file): string?
 ---@return table[] problems { text, file?, lnum? }
+---@return table[] only_spaces the same fields. The story does not need to explain these.
 function M.run(story, source, opts)
-  local problems = {}
+  local problems, only_spaces = {}, {}
   local claimed = { old = {}, new = {} } -- [side][file] = { [line] = true, whole = bool }
   local function globs(list)
     return vim.tbl_map(vim.glob.to_lpeg, list or {})
@@ -182,27 +188,51 @@ function M.run(story, source, opts)
       -- Binary file, empty file, or a change of permissions.
       report(("Not in the story: %s"):format(file), file, 1)
     end
-    for _, hunk in ipairs(hunks) do
+    ---The lines of a block that the story does not explain. A block that only
+    ---deletes has no new lines, so there the old lines count.
+    local function unexplained(hunk)
       local os, on, ns, nn = unpack(hunk)
-      local deleted = nn == 0
       local lines, start, total, claims = new, ns, nn, new_claim
-      if deleted then
+      if nn == 0 then
         lines, start, total, claims = old, os, on, old_claim
       end
-      local first, missing = nil, 0
+      local found = {}
       for i = start, start + total - 1 do
         if vim.trim(lines[i] or "") ~= "" and not claims[i] then
-          first, missing = first or i, missing + 1
+          found[#found + 1] = i
         end
       end
-      if first then
-        local what = deleted and "deleted line" or "line"
-        local text = ("Not in the story: %d %s%s, %s:%d"):format(missing, what, missing == 1 and "" or "s", file, first)
-        report(text, file, deleted and math.max(ns, 1) or first)
+      return found
+    end
+    local left = vim.tbl_filter(function(hunk)
+      return #unexplained(hunk) > 0
+    end, hunks)
+    if #left > 0 then
+      local real, spaced = spaces.split(old, new, hunks, left)
+      for _, hunk in ipairs(real) do
+        local missing, deleted = unexplained(hunk), hunk[4] == 0
+        if #missing > 0 then
+          local text = ("Not in the story: %s, %s:%d"):format(
+            amount(#missing, deleted and "deleted line" or "line"),
+            file,
+            missing[1]
+          )
+          report(text, file, deleted and math.max(hunk[3], 1) or missing[1])
+        end
+      end
+      spaced = vim.tbl_filter(function(i)
+        return vim.trim(new[i]) ~= "" and not new_claim[i]
+      end, spaced)
+      if #spaced > 0 then
+        only_spaces[#only_spaces + 1] = {
+          text = ("Only spaces changed: %s, %s:%d"):format(amount(#spaced, "line"), file, spaced[1]),
+          file = file,
+          lnum = spaced[1],
+        }
       end
     end
   end
-  return problems
+  return problems, only_spaces
 end
 
 ---Reads the change from git. Base files are cached, because a commit never changes.

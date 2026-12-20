@@ -103,12 +103,13 @@ function M.stage(root, files)
 end
 
 ---Changed blocks as { old_start, old_count, new_start, new_count }.
-function M.hunks(old, new)
+---With ignore_spaces, like `git diff -w`: a line is the same if only its spaces changed.
+function M.hunks(old, new, ignore_spaces)
   local function join(lines)
     return #lines == 0 and "" or table.concat(lines, "\n") .. "\n"
   end
   local diff = vim.text and vim.text.diff or vim.diff
-  return diff(join(old), join(new), { result_type = "indices" })
+  return diff(join(old), join(new), { result_type = "indices", ignore_whitespace = ignore_spaces or false })
 end
 
 ---Keep .newcode/ out of git, only on this machine. No file of the team changes.

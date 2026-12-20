@@ -878,7 +878,7 @@ function M.refresh()
     return S.problems
   end
   S.source = source
-  S.problems = check.run(S.story, source, config.options)
+  S.problems, S.only_spaces = check.run(S.story, source, config.options)
   return S.problems
 end
 
@@ -890,29 +890,34 @@ function M.check_again()
   end
 end
 
----Check again and put the problems in the quickfix list.
+---Check again and put the problems in the quickfix list. Lines where only spaces
+---changed come last, as information.
 function M.check()
   if not valid() then
     return
   end
   M.refresh()
   render()
-  if #S.problems == 0 then
-    vim.fn.setqflist({}, " ", { title = "Story problems", items = {} })
-    return vim.notify("newcode: the story explains every change")
-  end
-  vim.fn.setqflist({}, " ", {
-    title = "Story problems",
-    items = vim.tbl_map(function(problem)
-      return {
-        filename = problem.file and vim.fs.joinpath(S.root, problem.file) or nil,
-        lnum = problem.lnum,
-        text = problem.text,
-        type = "W",
+  local items = {}
+  local function add(list, kind)
+    for _, found in ipairs(list) do
+      items[#items + 1] = {
+        filename = found.file and vim.fs.joinpath(S.root, found.file) or nil,
+        lnum = found.lnum,
+        text = found.text,
+        type = kind,
       }
-    end, S.problems),
-  })
-  vim.cmd("botright copen")
+    end
+  end
+  add(S.problems, "W")
+  add(S.only_spaces, "I")
+  vim.fn.setqflist({}, " ", { title = "Story problems", items = items })
+  if #S.problems == 0 then
+    vim.notify("newcode: the story explains every change" .. (#items > 0 and ", except changes of spaces" or ""))
+  end
+  if #items > 0 then
+    vim.cmd("botright copen")
+  end
 end
 
 local function select()
@@ -1124,7 +1129,7 @@ local function create_autocmds()
   })
 end
 
----@param session table root, dir, story, record, source, problems, base_cache
+---@param session table root, dir, story, record, source, problems, only_spaces, base_cache
 function M.open(session)
   M.close()
   highlights()

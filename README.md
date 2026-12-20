@@ -170,6 +170,16 @@ Each exercise of a story has a score: the code you write, and each answer. Your 
 
 You have one rating for code in each language, and one for technical questions. A solved exercise counts at once. What you skip counts only when you approve.
 
+### Levels
+
+The exercises fit you, from level 1 (new) to 5 (expert). Code has a level for each language, technical questions have one, and business questions have one for each project.
+
+- The first time in a language, the skill asks how well you know it: new, a little, or well.
+- Your last 4 results move the level: good ones up, bad ones down.
+- At level 1 the code starts with gaps, at no cost, and you get free notes about the syntax.
+
+The AI that writes the story sees only these levels, never your results or your answers.
+
 It is private: one file in `stdpath("data")/newcode/profile.json`, never in the repository. An answer that you compared yourself, or code without checks, is not measured.
 
 ## Swap

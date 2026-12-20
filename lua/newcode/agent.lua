@@ -115,7 +115,7 @@ local PREPARE = [[
 You prepare a small exercise. A developer reads a code change, and wants to write the body of one function (or block) alone. You get the code that is there now: it is the solution. You cannot change anything. Read the files you need, and look for tests that already exist.
 Return, in the language of the step text, with short sentences and common words:
 - goal: what must be true when the code is right, with the names the developer needs. Never say how. At most 50 words.
-- hints: 2 hints, from general to specific. Never give the code.
+- hints: 2 hints, from general to specific. Never give the code. At level 1 or 2 the developer is new in the language, so also explain the syntax they need.
 - gaps: 2 to 4 parts of the solution to leave blank, only where there is a decision (a limit, a comparison, an order). A gap is a small part of a line, never a whole line. find: text copied exactly from one line, that appears only once in the solution. ask: the question that the blank answers.
 - compare: what this version does that another right version may not do, and what it costs. At most 40 words.
 - test_file: the path of the test file that checks this code, from the root of the project, or an empty text.
@@ -148,6 +148,7 @@ function M.prepare(root, story, choice, on_done)
     ("Step: %s\n%s"):format(choice.step.title, choice.step.text),
     ("File: %s\nThe line before the code:\n%s"):format(choice.code.file, choice.code.from),
     "The solution:\n" .. solution,
+    ("The level of the developer in this language: %d of 5"):format(choice.level),
   }, "\n\n")
   call(root, PREPARE, input, { "--tools", "Read,Grep,Glob", "--json-schema", EXERCISE }, function(res)
     local data = res.data

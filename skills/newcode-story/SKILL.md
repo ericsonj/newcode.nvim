@@ -30,13 +30,14 @@ You write the story. The plugin compares it with `git diff` and shows everything
 nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" rules                           # limits, paths, test command, HEAD
 nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" check .newcode/<id>/story.json  # is everything explained?
 nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" prove .newcode/<id>/story.json  # is "your turn" possible?
+nvim --clean --headless -l "${CLAUDE_SKILL_DIR}/scripts/story.lua" know <language> <new|little|well>  # only what the developer told you
 ```
 
 Exit code 0 means fine. Any other code means: read the text, fix, run again.
 
 ## Workflow
 
-1. **Run `rules`.** Follow what it prints. If there are files not committed and the user asks for a *new* change, stop and ask: commit them first, or include them in the story?
+1. **Run `rules`.** Follow what it prints. If the level of the language is a guess or is missing, ask once: "How well do you know <language>: new, a little, or well?" Then run `know`. If there are files not committed and the user asks for a *new* change, stop and ask: commit them first, or include them in the story?
 2. **Choose `base`.** New or not committed change: the HEAD hash from before the change. Branch: `git merge-base HEAD <main branch>`. It must be a hash.
 3. **Implement** the complete change, with its tests. Run the tests. They must pass before you continue.
 4. **Read** [the format](references/story-format.md) and [the example](assets/example-story.json).
@@ -116,6 +117,26 @@ Boxes are the parts that changed, plus the unchanged parts they need (without `s
 - `gaps`: 2 to 4 blanks, only on decisions (a limit, a comparison, an order). `ask` is the question that the blank answers.
 - `checks`: 2 to 5 tests. At least one must catch the most likely wrong answer. Use the exact test names. In PHPUnit, that is the method name, without the data set.
 - `rules` says `test command: none`, or the tests of this project run in another way: do "Set up a project" first. If that is not possible, leave out `checks`, and tell the user that nothing verifies that step.
+
+### Level
+
+`rules` prints the level of the developer for each skill. An exercise that fits is solved about 7 of 10 times. `check` refuses one that is more than 1 level away, or too big for its level. Set `level` on `your_turn`, on each `question` and on `final_question`.
+
+| Level | Code | Question |
+|---|---|---|
+| 1 | 1 to 3 lines to think about. The plugin starts with the gaps, so they are required | One idea, up to 20 words, with a concrete example |
+| 2 | up to 5 lines | Up to 2 ideas, up to 30 words |
+| 3 | up to the limit of the config | A consequence of the change |
+| 4, 5 | a rule with edge cases | Compare options, or what can go wrong |
+
+- At level 1 and 2 add `syntax`: 2 to 5 notes about the language that the exercise needs, compared with a language the developer knows. They are free help, and never the answer.
+- Say the true level. If you call a hard exercise easy, the developer fails, and the level goes down for no reason.
+
+### Technical and business questions
+
+- `kind: "technical"` asks about the code: what happens, what if, what does it cost.
+- `kind: "business"` asks about the people who use it: who notices, what changes for them, why it matters. Each story has at least one, if the change touches something that a person can see.
+- Ask only about facts that are in the request, the code or the documents. Never invent a business rule.
 
 ### Code entries
 

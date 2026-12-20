@@ -56,6 +56,11 @@
             { "file": "src/ReminderPolicy.php" }
           ],
           "your_turn": {
+            "level": 2,
+            "syntax": [
+              { "code": "??", "means": "the right side, when the left one is null" },
+              { "code": "self::NAME", "means": "a constant of this class" }
+            ],
             "goal": "Return true when the ticket is open and `WAIT_DAYS` have passed since the last contact. The last contact is `updatedAt` or `remindedAt`, whichever is later.",
             "stub": "        throw new \\LogicException('newcode: your turn');",
             "hints": [
@@ -94,6 +99,8 @@
           "concept": { "title": "At least once", "text": "Two systems, mail and database, can not change in one single action. So you choose what can go wrong: a mail twice, or a mail never. Here, twice is the smaller problem." },
           "code": [{ "file": "src/SendReminders.php" }],
           "question": {
+            "kind": "technical",
+            "level": 2,
             "ask": "The mail is sent, and then the database fails. What happens in the next run, and why is the other order worse?",
             "ideas": [
               { "id": "twice", "text": "The agent gets the same mail again." },
@@ -113,6 +120,8 @@
     }
   ],
   "final_question": {
+    "kind": "business",
+    "level": 3,
     "ask": "An open ticket has no news for 7 days, and the job runs every morning. What does the agent get?",
     "ideas": [
       { "id": "first", "text": "A mail after 3 days.", "step": "decide" },

@@ -56,6 +56,13 @@ local function code(errors, owner, path)
   end)
 end
 
+local function level(errors, owner, at)
+  local value = owner.level
+  if value ~= nil and not vim.list_contains({ 1, 2, 3, 4, 5 }, value) then
+    errors[#errors + 1] = at .. "level must be a number from 1 to 5"
+  end
+end
+
 ---A question with the ideas that a good answer contains.
 local function question(errors, owner, key, path)
   local value = field(errors, owner, key, "table", path, true)
@@ -64,6 +71,10 @@ local function question(errors, owner, key, path)
   end
   local at, seen = path .. key .. ".", {}
   field(errors, value, "ask", "string", at)
+  level(errors, value, at)
+  if value.kind ~= nil and value.kind ~= "technical" and value.kind ~= "business" then
+    errors[#errors + 1] = at .. 'kind must be "technical" or "business"'
+  end
   local ideas = field(errors, value, "ideas", "list", at)
   if ideas and #ideas == 0 then
     errors[#errors + 1] = at .. "ideas is empty"
@@ -95,6 +106,11 @@ local function step_fields(errors, step, at)
   if turn then
     local path = at .. "your_turn."
     field(errors, turn, "goal", "string", path)
+    level(errors, turn, path)
+    each(errors, field(errors, turn, "syntax", "list", path, true), path .. "syntax", function(note, note_at)
+      field(errors, note, "code", "string", note_at)
+      field(errors, note, "means", "string", note_at)
+    end)
     strings(errors, field(errors, turn, "solution", "list", path), path .. "solution")
     strings(errors, field(errors, turn, "hints", "list", path, true), path .. "hints")
     field(errors, turn, "stub", "string", path, true)

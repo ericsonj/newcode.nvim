@@ -528,6 +528,10 @@ local function ladder(page, state, step)
   end
 end
 
+local function level(exercise)
+  return exercise.level and " · level " .. exercise.level or ""
+end
+
 local function step_page(page, state, step)
   page:add({ { step.title, "NewcodeTitle" } })
   if record_mod.state(state.record, step) == "changed" then
@@ -544,14 +548,21 @@ local function step_page(page, state, step)
     page:text(step.concept.text)
   end
   if step.your_turn then
-    page:heading("Your turn")
+    page:heading("Your turn" .. level(step.your_turn))
     page:text(step.your_turn.goal)
+    if #(step.your_turn.syntax or {}) > 0 then
+      page:heading("Syntax, free notes")
+      for _, note in ipairs(step.your_turn.syntax) do
+        local gap = (" "):rep(math.max(2, 16 - vim.fn.strdisplaywidth(note.code)))
+        page:add({ { note.code, "NewcodeCode", raw = true }, { gap .. note.means, raw = true } })
+      end
+    end
     checks(page, state, step)
     ladder(page, state, step)
   end
   local at = state.pages[state.index]
   if step.question then
-    page:heading("Question")
+    page:heading("Question" .. (step.question.kind == "business" and " · business" or "") .. level(step.question))
     page.reply = { #page.lines }
     page:text(step.question.ask)
     dialog(page, state, at)

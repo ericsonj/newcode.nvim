@@ -207,6 +207,7 @@ function M.choose(S, buf, file, first, last)
   if not stub and not choice.back then
     return nil, "swap does not know how to leave a function empty in " .. vim.bo[buf].filetype
   end
+  choice.level = S.level(file)
   choice.stub = stub and body[1]:match("^%s*") .. stub:format(MARK)
   return choice
 end
@@ -401,6 +402,7 @@ function M.start(S, choice, on_done)
     end
     local turn = {
       goal = made.goal,
+      level = choice.level,
       stub = choice.stub,
       hints = made.hints,
       gaps = made.gaps,

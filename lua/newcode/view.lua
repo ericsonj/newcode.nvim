@@ -693,15 +693,15 @@ function M.help()
     local other = keys.skip and (" Or skip the step with " .. keys.skip .. ".") or ""
     return vim.notify("newcode: the AI version opens after one try. Write something and save, right or wrong." .. other)
   end
-  if more.rung == "gaps" and not replace_body(step, help.snippet(step.your_turn)) then
+  if more.body == "gaps" and not replace_body(step, help.snippet(step.your_turn)) then
     return
-  elseif more.rung == "ai" and not replace_body(step) then
+  elseif more.body == "ai" and not replace_body(step) then
     return
   end
   record_mod.set_help(S.record, step, more.rung, more.hints)
   save()
   render()
-  if more.rung ~= "hints" then
+  if more.body then
     vim.notify("newcode: your code was replaced. Press u in normal mode to bring it back")
   end
 end
@@ -1242,6 +1242,9 @@ function M.open(session)
     game = config.options.game,
     result = function(id)
       return game.result(S, id)
+    end,
+    level = function(file)
+      return S.profile and game.level(S.profile, game.code_skill(file)) or 2
     end,
     must_choose = function()
       local turns, questions = mode.count(S.story)

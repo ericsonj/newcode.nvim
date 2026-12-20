@@ -58,6 +58,7 @@
           "text": "This rule is the heart of the change. Too strict, and real people are blocked. Too soft, and an attacker can go on.",
           "code": [{ "file": "src/auth/rate-limit.ts", "from": "export function isBlocked(key: string): boolean {", "to": "}" }],
           "your_turn": {
+            "level": 2,
             "goal": "Return true when the key has `loginLimit.max` failures or more inside the last `loginLimit.windowMs`.",
             "stub": "  throw new Error(\"newcode: your turn\")",
             "hints": [
@@ -95,6 +96,8 @@
             { "file": "src/auth/login.ts", "from": "import { HttpError } from \"../http.ts\"", "to": "import { isBlocked, recordFailure } from \"./rate-limit.ts\"" }
           ],
           "question": {
+            "kind": "technical",
+            "level": 2,
             "ask": "We run two servers behind a load balancer. How many wrong passwords can one attacker try on one account per minute, and why?",
             "ideas": [
               { "id": "ten", "text": "10 tries." },
@@ -114,6 +117,8 @@
     }
   ],
   "final_question": {
+    "kind": "business",
+    "level": 3,
     "ask": "What happens now after 5 wrong passwords in a minute?",
     "ideas": [
       { "id": "answer-429", "text": "The next try gets a 429 answer.", "step": "check-first" },

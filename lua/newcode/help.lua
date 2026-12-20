@@ -25,18 +25,26 @@ end
 
 ---The next step of the ladder, or nil at the end. The AI version is locked until the
 ---first try, because reading an answer teaches little before you looked for it.
----@return table? { rung, hints, text, locked? }
+---@return table? { rung, hints, text, body?, locked? } body: what it puts in the file
 function M.next(step, turn)
   local your_turn = step.your_turn
   local rung, shown = M.used(turn)
   local total, gaps = #(your_turn.hints or {}), #(your_turn.gaps or {})
-  if (rung == "body" or rung == "hints") and shown < total then
-    return { rung = "hints", hints = shown + 1, text = ("shows hint %d of %d"):format(shown + 1, total) }
+  local easy = your_turn.level == 1
+  local frame = ("with %d gap%s to fill"):format(gaps, gaps == 1 and "" or "s")
+  if easy and rung == "body" and gaps > 0 then
+    -- New in a language: an empty function is too much, so the frame comes first.
+    local text = "puts the frame in your file, " .. frame .. ". Free at this level"
+    return { rung = "gaps", body = "gaps", hints = shown, text = text }
+  elseif (rung == "body" or rung == "hints" or (easy and rung == "gaps")) and shown < total then
+    local text = ("shows hint %d of %d"):format(shown + 1, total)
+    return { rung = rung == "gaps" and "gaps" or "hints", hints = shown + 1, text = text }
   elseif (rung == "body" or rung == "hints") and gaps > 0 then
     return {
       rung = "gaps",
+      body = "gaps",
       hints = shown,
-      text = ("replaces your code with the AI version, with %d gap%s to fill"):format(gaps, gaps == 1 and "" or "s"),
+      text = "replaces your code with the AI version, " .. frame,
     }
   elseif rung ~= "ai" then
     local checks = your_turn.checks
@@ -49,7 +57,7 @@ function M.next(step, turn)
         text = "opens after one try. Write something and save, right or wrong",
       }
     end
-    return { rung = "ai", hints = shown, text = "lets the AI write it. The record says it is not yours" }
+    return { rung = "ai", body = "ai", hints = shown, text = "lets the AI write it. The record says it is not yours" }
   end
 end
 

@@ -1371,7 +1371,9 @@ test("game: what you skip counts only when you approve, and can still be won", f
   choose(panel, "○ Approve")
   notes = {}
   choose(panel, "Approve anyway, without git")
-  has(table.concat(notes, "\n"), "Rating: Code · TypeScript 996 (-4), Technical 996 (-4), Technical 992 (-4)")
+  -- The final question is harder, so skipping it costs less.
+  has(table.concat(notes, "\n"), "Rating: Code · TypeScript 996 (-4), Technical 996 (-4), Business · ")
+  has(table.concat(notes, "\n"), " 998 (-2)")
   eq({ 3, true }, { #profile.load().results, profile.load().results[1].skipped })
   panel, code = session(dir)
   choose(panel, "4  Decide who is blocked")
@@ -1395,6 +1397,140 @@ test("game: turned off, nothing is shown and nothing is saved", function()
   assert(not table.concat(notes, "\n"):find("Rating", 1, true))
   eq(nil, (vim.uv.fs_stat(profile.file())))
   config.setup({ agent = false })
+end)
+
+-- Levels ------------------------------------------------------------------------------
+
+local level = require("newcode.level")
+
+test("level: the rule goes up, down, or stays", function()
+  eq(
+    { 1, 1, 0, 0, -1, -1 },
+    { level.move(1), level.move(0.8), level.move(0.79), level.move(0.41), level.move(0.4), level.move(0) }
+  )
+end)
+test("level: it moves with the last 4 results of one skill, and stays between 1 and 5", function()
+  local function of(scores, start)
+    local results = {}
+    for _, score in ipairs(scores) do
+      results[#results + 1] = { skill = "other", score = 0 }
+      results[#results + 1] = { skill = "code/lua", score = score }
+    end
+    return level.of(results, "code/lua", start)
+  end
+  eq({ 2, 2, 3, 1 }, { of({}), of({ 1, 1, 1 }), of({ 1, 1, 1, 0.9 }), of({ 0, 0, 1, 0 }) })
+  -- The four results that moved it do not count again.
+  eq({ 3, 3, 4 }, { of({ 1, 1, 1, 1, 1 }), of({ 1, 1, 1, 1, 1, 1, 1 }), of({ 1, 1, 1, 1, 1, 1, 1, 1 }) })
+  -- Without a move, the oldest one leaves and the next one enters.
+  eq({ 2, 3 }, { of({ 0, 1, 1, 1 }), of({ 0, 1, 1, 1, 1 }) })
+  eq({ 1, 5 }, { of({ 0, 0, 0, 0, 0, 0, 0, 0 }, 1), of({ 1, 1, 1, 1, 1, 1, 1, 1 }, 5) })
+end)
+test("level: an exercise has the right size for its level", function()
+  local function fit(exercise, yours)
+    exercise.name = "X"
+    return table.concat(level.fit(exercise, yours), "; ")
+  end
+  -- Three lines to think about: the ones that only close a block do not count.
+  eq("", fit({ level = 1, solution = { "  if a then", "    return 1", "  end", "  return 0", "}", "  )," } }, 1))
+  eq("", fit({ solution = { "a", "b", "c", "d", "e", "f", "g" } }, 1)) -- an old story, without levels
+  has(fit({ level = 1, solution = { "a", "b", "c", "d" } }, 1), "X has 4 lines. At level 1 the limit is 3")
+  has(fit({ level = 4, solution = { "a" } }, 2), "X is level 4, and the developer is at level 2")
+  eq("", fit({ level = 3, ask = ("word "):rep(90), ideas = 5 }, 2))
+  has(
+    fit({ level = 1, ask = ("word "):rep(21), ideas = 2 }, 1),
+    "X has 21 words. At level 1 the limit is 20; X has 2 ideas"
+  )
+end)
+test("level: what you say at the start moves the rating too, and can be corrected", function()
+  fresh_profile()
+  profile.put({ key = "a", skill = "code/lua", level = 1, score = 1 })
+  local saved = assert(profile.know("code/lua", 1))
+  local _, changes = rating.replay(saved.results, saved.known)
+  eq({ 816, 16 }, { round(changes.a.rating), round(changes.a.change) })
+  saved = assert(profile.know("code/lua", 3))
+  _, changes = rating.replay(saved.results, saved.known)
+  eq(1203, round(changes.a.rating))
+end)
+test("level: at level 1 the frame comes first and is free", function()
+  fresh_profile()
+  local dir = demo()
+  local story, path = load(dir)
+  local turn = story.chapters[1].steps[4].your_turn
+  turn.level, turn.syntax = 1, { { code = "??", means = "the right side, when the left one is null" } }
+  story.chapters[1].steps[5].question.kind, story.chapters[1].steps[5].question.level = "business", 3
+  write(path, vim.json.encode(story))
+  local panel, code = session(dir)
+  press("]n]n]n]n")
+  has(text(panel), "Your turn · level 1")
+  has(text(panel), "??              the right side, when the left one is null")
+  has(text(panel), "puts the frame in your file, with 3 gaps to fill. Free at this level")
+  press("<Space>vh")
+  press("<Esc>")
+  has(text(code), "_2_")
+  has(text(panel), "shows hint 1 of 2")
+  local before = text(code)
+  press("<Space>vh")
+  has(text(panel), "Hint 1:")
+  eq({ before, "gaps" }, { text(code), saved_record(dir).turns.decide.help }) -- a hint never touches the code
+  write_turn(code, solution)
+  wait_for(panel, "✓ Solved")
+  eq({ 1, 0.9 }, { profile.load().results[1].level, profile.load().results[1].score })
+  press("]n")
+  has(text(panel), "Question · business · level 3")
+  fake_claude(judged({ "ten", "own-map" }, "Good."))
+  press("<Space>vr")
+  type_and_send("an answer")
+  wait_for(panel, "Good.")
+  has(text(panel), "Business · " .. vim.fs.basename(dir))
+  eq("business/" .. dir, profile.load().results[2].skill)
+  vim.cmd("Newcode")
+  config.setup({ agent = false })
+end)
+test("level: approve says when a level moves", function()
+  fresh_profile()
+  for i = 1, 3 do
+    profile.put({ key = "old" .. i, skill = "code/typescript", level = 2, score = 1 })
+  end
+  local dir = demo()
+  local panel, code = session(dir)
+  press("]n]n]n]n")
+  write_turn(code, solution)
+  wait_for(panel, "✓ Solved")
+  choose(panel, "○ Approve")
+  notes = {}
+  choose(panel, "Approve anyway, without git")
+  has(table.concat(notes, "\n"), "Next story: Code · TypeScript goes up to level 3")
+end)
+test("level: the AI sees levels, asks once, and cannot give you the wrong size", function()
+  fresh_profile()
+  local dir = demo()
+  local _, out = cli("rules", dir)
+  has(out, "Technical                      2")
+  has(out, "another language: ask")
+  profile.put({ key = "secret key", skill = "code/lua", level = 2, score = 0.7 })
+  _, out = cli("rules", dir)
+  has(out, "a guess: ask the developer")
+  assert(not out:find("secret", 1, true) and not out:find("0.7", 1, true))
+  eq({ 0, "Code · Lua is at level 1 now.\n" }, { cli("know", "Lua", "new") })
+  _, out = cli("rules", dir)
+  has(out, "Code · Lua                     1\n")
+  eq({ 2, 2 }, { (cli("know", "lua", "expert")), (cli("know", "lua; rm", "new")) })
+
+  local story, path = load(dir)
+  local code
+  code, out = cli("check", path)
+  eq(0, code)
+  assert(not out:find("Advice", 1, true), out)
+  story.final_question.level, story.final_question.kind = 5, nil
+  story.chapters[1].steps[5].question.level = nil
+  story.chapters[1].steps[4].your_turn.level = 1
+  write(path, vim.json.encode(story))
+  code, out = cli("check", path)
+  eq(1, code)
+  has(out, "The final question is level 5, and the developer is at level 2")
+  has(out, "Advice: no question is about the business")
+  has(out, 'Advice: The question of "Check before the password" has no level.')
+  has(out, 'The turn of "Decide who is blocked" has 4 lines. At level 1 the limit is 3')
 end)
 
 -- Learn or fast ----------------------------------------------------------------------

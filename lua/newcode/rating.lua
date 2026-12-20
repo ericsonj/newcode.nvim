@@ -36,12 +36,13 @@ function M.change(you, result, count)
   return change
 end
 
----Score of code that you wrote. Failed runs do not count: they are tries.
-function M.score_turn(turn)
+---Score of code that you wrote. Failed runs do not count: they are tries. At level 1
+---the gaps are the normal way to start, so they cost nothing.
+function M.score_turn(turn, level)
   local hints = tonumber(turn.hints) or 0
   if turn.written_by == "ai" then
     return help.has_tried(turn) and 0.2 or 0
-  elseif turn.help == "gaps" then
+  elseif turn.help == "gaps" and level ~= 1 then
     return 0.6
   elseif hints > 1 then
     return 0.8
@@ -56,12 +57,14 @@ end
 
 ---The ratings, from all the results in order. Nothing else is saved, so a result can
 ---be replaced and everything after it is right again.
+---@param known? table { [skill] = level } what the developer said at the start
 ---@return table skills { [skill] = { rating, count } }
 ---@return table changes { [key of a result] = { skill, rating, change } }
-function M.replay(results)
+function M.replay(results, known)
   local skills, changes = {}, {}
   for _, result in ipairs(results) do
-    local skill = skills[result.skill] or { rating = M.START, count = 0 }
+    local start = M.LEVELS[(known or {})[result.skill]] or M.START
+    local skill = skills[result.skill] or { rating = start, count = 0 }
     skills[result.skill] = skill
     local change = M.change(skill.rating, result, skill.count)
     skill.rating, skill.count = skill.rating + change, skill.count + 1

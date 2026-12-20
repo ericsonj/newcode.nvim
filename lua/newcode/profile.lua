@@ -15,7 +15,17 @@ local function valid(result)
     and result.score <= 1
 end
 
----@return table? profile { version, results }
+local function known(value)
+  return value == nil
+    or (
+      type(value) == "table"
+      and vim.iter(value):all(function(skill, level)
+        return type(skill) == "string" and vim.list_contains({ 1, 2, 3, 4, 5 }, level)
+      end)
+    )
+end
+
+---@return table? profile { version, results, known? }
 ---@return string? error
 function M.load()
   local handle = io.open(M.file(), "rb")
@@ -25,7 +35,11 @@ function M.load()
   local text = handle:read("*a")
   handle:close()
   local ok, data = pcall(vim.json.decode, text, { luanil = { object = true, array = true } })
-  local fine = ok and type(data) == "table" and type(data.results) == "table" and vim.iter(data.results):all(valid)
+  local fine = ok
+    and type(data) == "table"
+    and type(data.results) == "table"
+    and vim.iter(data.results):all(valid)
+    and known(data.known)
   if not fine then
     return nil, "your rating is not saved, because this file is damaged: " .. M.file()
   end
@@ -65,6 +79,18 @@ function M.put(result)
     end
   end
   table.insert(profile.results, result)
+  return save(profile)
+end
+
+---Save how well the developer knows a skill before the first exercise. The results
+---move the level later. You can change it: everything is calculated again.
+function M.know(skill, level)
+  local profile, err = M.load()
+  if not profile then
+    return nil, err
+  end
+  profile.known = profile.known or {}
+  profile.known[skill] = level
   return save(profile)
 end
 

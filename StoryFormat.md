@@ -40,7 +40,7 @@ story
 | `code` | yes | The lines this step explains. Can be empty. |
 | `rule` | no | Why it is always a main step: `data`, `security` or `public_api`. |
 | `concept` | no | A technical idea to learn: `title`, `text`. |
-| `question` | no | The AI asks you: `ask`, `ideas[]`. |
+| `question` | no | The AI asks you: `ask`, `ideas[]`, `level` (1 to 5, without it 2), and `kind`: `technical` (default) or `business`. The final question has the same fields. |
 | `your_turn` | no | You write this part. |
 
 ### Code
@@ -63,6 +63,8 @@ In this step, the first `code` entry marks the place to write: `from` is the lin
 | Field | Meaning |
 |---|---|
 | `goal` | What the code must do. |
+| `level` | From 1 (easy) to 5 (hard). Without it, 2. |
+| `syntax[]` | Free notes about the language: `code`, `means`. |
 | `stub` | The line the AI leaves in the file. You replace it with your code. |
 | `hints[]` | Help, one at a time. |
 | `solution[]` | The AI version, one string per line. Shown only after you finish, or as the last help. |

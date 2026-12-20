@@ -3,6 +3,7 @@
 --   nvim --clean --headless -l story.lua rules [repository]
 --   nvim --clean --headless -l story.lua check <story.json>
 --   nvim --clean --headless -l story.lua prove <story.json>
+--   nvim --clean --headless -l story.lua know <language> <new|little|well>
 --   nvim --clean --headless -l story.lua setup [repository]
 --   nvim --clean --headless -l story.lua settings <test file>
 --   nvim --clean --headless -l story.lua read <junit|tap|teamcity> <file>
@@ -18,7 +19,10 @@ vim.opt.runtimepath:prepend(plugin)
 local anchor = require("newcode.anchor")
 local check = require("newcode.check")
 local config = require("newcode.config")
+local game = require("newcode.game")
 local git = require("newcode.git")
+local level_mod = require("newcode.level")
+local profile = require("newcode.profile")
 local project = require("newcode.project")
 local record_mod = require("newcode.record")
 local runner = require("newcode.runner")
@@ -88,6 +92,38 @@ local function load(path)
   return story, root
 end
 
+---The levels of the developer, or nil when the rating is off or cannot be read.
+---The AI sees only these numbers, never the results or the answers.
+local function levels()
+  local saved, err = nil, "off"
+  if options.game then
+    saved, err = profile.load()
+  end
+  return saved, err
+end
+
+local function say_levels(root)
+  local saved, err = levels()
+  if not saved then
+    return say("levels:          " .. err .. ". Use level 2 for every exercise.")
+  end
+  local skills = { technical = true, ["business/" .. root] = true }
+  for _, result in ipairs(saved.results) do
+    skills[result.skill] = (result.skill:find("^code/") and true) or skills[result.skill]
+  end
+  for skill in pairs(saved.known or {}) do
+    skills[skill] = true
+  end
+  say("levels, from 1 (easy) to 5 (hard):")
+  for skill in vim.spairs(skills) do
+    local now, guess = game.level(saved, skill)
+    local ask = guess and skill:find("^code/") and "   a guess: ask the developer, then run `know`" or ""
+    local name = game.label(skill)
+    say(("  %s%s %d%s"):format(name, (" "):rep(30 - vim.fn.strdisplaywidth(name)), now, ask))
+  end
+  say('  another language: ask "How well do you know it: new, a little, or well?", then run `know`')
+end
+
 local function rules(path)
   local root = root_of(path or vim.fn.getcwd())
   keep_private(root)
@@ -116,6 +152,7 @@ local function rules(path)
   say(("turn limits:     %d lines, %d words"):format(turn.max_lines, turn.max_words))
   say("always a turn:   " .. list(turn.always))
   say("never a turn:    " .. list(turn.never))
+  say_levels(root)
   say("always main:     " .. list(options.always_main))
   say("big change:      more than " .. options.big_change_files .. " files")
   local found = false
@@ -140,6 +177,56 @@ local function rules(path)
   end
 end
 
+---Save how well the developer knows a language. Only what the developer said.
+local function know(name, word)
+  local value = level_mod.WORDS[word or ""]
+  name = (name or ""):lower()
+  if not value or not name:find("^[%w_+#-]+$") then
+    stop(2, "Use: know <language> <new|little|well>, for example: know lua new")
+  end
+  local saved, err = profile.know("code/" .. name, value)
+  if not saved then
+    stop(1, tostring(err))
+  end
+  say(("%s is at level %d now."):format(game.label("code/" .. name), (game.level(saved, "code/" .. name))))
+end
+
+---Exercises that do not fit the developer. This is for the AI that writes the story:
+---the developer does not see it as a problem.
+local function wrong_size(story, root)
+  local saved = levels()
+  local problems, business, questions, advice = {}, 0, 0, {}
+  local function fit(exercise, skill)
+    if not exercise.level then
+      advice[#advice + 1] = ("Advice: %s has no level."):format(exercise.name)
+    end
+    vim.list_extend(problems, level_mod.fit(exercise, saved and (game.level(saved, skill)) or level_mod.NORMAL))
+  end
+  local function question(value, name)
+    questions = questions + 1
+    business = business + (value.kind == "business" and 1 or 0)
+    local exercise = { name = name, level = value.level, ask = value.ask, ideas = #value.ideas }
+    fit(exercise, game.question_skill(root, value))
+  end
+  for _, step in ipairs(story_mod.steps(story)) do
+    local turn = step.your_turn
+    if turn then
+      local exercise = { name = ("The turn of %q"):format(step.title), level = turn.level, solution = turn.solution }
+      fit(exercise, game.code_skill(step.code[1].file))
+    end
+    if step.question then
+      question(step.question, ("The question of %q"):format(step.title))
+    end
+  end
+  if story.final_question then
+    question(story.final_question, "The final question")
+  end
+  if questions > 0 and business == 0 then
+    advice[#advice + 1] = "Advice: no question is about the business (kind: business)."
+  end
+  return problems, advice
+end
+
 local function check_story(path)
   local story, root = load(path)
   local source, err = check.source(root, story.base, {})
@@ -149,6 +236,13 @@ local function check_story(path)
   local problems, only_spaces = check.run(story, source, options)
   for _, found in ipairs(only_spaces) do
     say(found.text)
+  end
+  local sizes, advice = wrong_size(story, root)
+  for _, text in ipairs(sizes) do
+    problems[#problems + 1] = { text = text }
+  end
+  for _, text in ipairs(advice) do
+    say(text)
   end
   if #problems > 0 then
     say(("%d problem%s:"):format(#problems, #problems == 1 and "" or "s"))
@@ -324,12 +418,20 @@ local function read(format, path)
   end
 end
 
-local commands = { rules = rules, check = check_story, prove = prove, setup = setup, settings = settings, read = read }
+local commands = {
+  rules = rules,
+  check = check_story,
+  prove = prove,
+  know = know,
+  setup = setup,
+  settings = settings,
+  read = read,
+}
 local command = commands[arg[1]]
 if not command then
   stop(
     2,
-    "Use: story.lua rules | check <story.json> | prove <story.json> | setup | settings <test file> | read <format> <file>"
+    "Use: story.lua rules | check <story.json> | prove <story.json> | know <language> <new|little|well> | setup | settings <test file> | read <format> <file>"
   )
 end
 command(arg[2], arg[3])

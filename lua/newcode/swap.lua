@@ -269,7 +269,7 @@ local function load(S, file)
 end
 
 ---The lines between from and to, or nil.
-local function body_of(S, place)
+function M.body_of(S, place)
   local buf = load(S, place.file)
   local lines = buf and vim.api.nvim_buf_get_lines(buf, 0, -1, false) or {}
   local _, last, inner = anchor.resolve(lines, place)
@@ -277,7 +277,7 @@ local function body_of(S, place)
 end
 
 ---Replace the lines between from and to, and save the file.
-local function write_body(S, place, body)
+function M.write_body(S, place, body)
   local buf = load(S, place.file)
   if not buf then
     return false
@@ -306,16 +306,16 @@ local function run(S, file, on_done)
 end
 
 ---Turns that the developer has not finished. The AI writes them.
-local function open_turns(S)
+function M.open_turns(S)
   return vim.tbl_filter(function(step)
     return step.your_turn and not (S.record.turns[step.id] or {}).passed
   end, S.steps)
 end
 
 ---A file with changes that are not saved would be overwritten.
-local function unsaved(S, choice)
-  local files = { [choice.code.file] = true }
-  for _, step in ipairs(open_turns(S)) do
+function M.unsaved(S, choice)
+  local files = choice and { [choice.code.file] = true } or {}
+  for _, step in ipairs(M.open_turns(S)) do
     files[step.code[1].file] = true
   end
   for file in pairs(files) do
@@ -328,7 +328,7 @@ end
 
 ---@param on_done function (step?, message) step: where the new turn is
 function M.start(S, choice, on_done)
-  local blocked = unsaved(S, choice)
+  local blocked = M.unsaved(S, choice)
   if blocked then
     return on_done(nil, "save or undo " .. blocked .. " first")
   end
@@ -336,10 +336,10 @@ function M.start(S, choice, on_done)
   ---The AI writes the turns that are still open. Returns their ids and what was there.
   local function solve_old()
     local ids, before = {}, {}
-    for _, step in ipairs(open_turns(S)) do
+    for _, step in ipairs(M.open_turns(S)) do
       local place = step.code[1]
-      local now = body_of(S, place)
-      if not now or not write_body(S, place, step.your_turn.solution) then
+      local now = M.body_of(S, place)
+      if not now or not M.write_body(S, place, step.your_turn.solution) then
         return nil, "the place of the old turn was not found in " .. place.file
       end
       ids[#ids + 1], before[#before + 1] = step.id, { place = place, body = now }
@@ -383,7 +383,7 @@ function M.start(S, choice, on_done)
       return on_done(nil, err)
     end
     commit(ids)
-    write_body(S, choice.back.code[1], { choice.back.your_turn.stub or choice.stub })
+    M.write_body(S, choice.back.code[1], { choice.back.your_turn.stub or choice.stub })
     return on_done(choice.step, "this is your turn again")
   end
 
@@ -391,8 +391,8 @@ function M.start(S, choice, on_done)
     if made.error then
       return on_done(nil, made.error)
     end
-    blocked = unsaved(S, choice)
-    if blocked or not vim.deep_equal(body_of(S, choice.code), choice.body) then
+    blocked = M.unsaved(S, choice)
+    if blocked or not vim.deep_equal(M.body_of(S, choice.code), choice.body) then
       return on_done(nil, "the code changed while the AI was working. Try again")
     end
     local ids, before = solve_old()
@@ -414,7 +414,7 @@ function M.start(S, choice, on_done)
         turn.checks = { file = made.test_file, tests = tests }
       end
       commit(ids, { to = choice.step.id, code = choice.code, turn = turn })
-      return write_body(S, choice.code, { choice.stub })
+      return M.write_body(S, choice.code, { choice.stub })
     end
     local function ready()
       local count = turn.checks and #turn.checks.tests or 0
@@ -434,7 +434,7 @@ function M.start(S, choice, on_done)
     run(S, made.test_file, function(with)
       if S.closed then
         for _, old in ipairs(before) do
-          write_body(S, old.place, old.body)
+          M.write_body(S, old.place, old.body)
         end
         return on_done(nil, "the story was closed")
       end

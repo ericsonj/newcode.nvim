@@ -46,7 +46,7 @@
           "id": "decide",
           "revision": 1,
           "title": "Decide who gets a mail",
-          "text": "This rule decides between a useful mail and spam, so you write it. The wait is a constant, `WAIT_DAYS`.",
+          "text": "This rule decides between a useful mail and spam. The wait is a constant, `WAIT_DAYS`.",
           "code": [
             {
               "file": "src/ReminderPolicy.php",

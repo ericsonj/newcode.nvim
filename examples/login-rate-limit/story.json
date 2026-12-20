@@ -55,7 +55,7 @@
           "revision": 1,
           "title": "Decide who is blocked",
           "rule": "security",
-          "text": "This rule is the heart of the change, so you write it.",
+          "text": "This rule is the heart of the change. Too strict, and real people are blocked. Too soft, and an attacker can go on.",
           "code": [{ "file": "src/auth/rate-limit.ts", "from": "export function isBlocked(key: string): boolean {", "to": "}" }],
           "your_turn": {
             "goal": "Return true when the key has `loginLimit.max` failures or more inside the last `loginLimit.windowMs`.",

@@ -77,8 +77,9 @@ In this step, the first `code` entry marks the place to write: `from` is the lin
 | `status` | `open`, `sent_back` or `approved`. A new `revision` of the story opens it again. |
 | `note` | What you want the AI to change, when you send it back. |
 | `approved_at`, `not_explained` | When you approved, and what the story did not explain at that moment. |
+| `mode` | `learn` or `fast`: with the exercises of the story, or without them. |
 | `steps` | For each step: `todo`, `understood` or `skipped`, and the revision you read. |
-| `turns` | Who wrote it, if the checks passed, which ones failed, failed runs, the most help used (`body`, `hints`, `gaps`, `ai`) and how many hints, which version you kept, your note. |
+| `turns` | Who wrote it, if the checks passed, which ones failed, how many tries and failed runs, the most help used (`body`, `hints`, `gaps`, `ai`) and how many hints, which version you kept, your note. `draft`: your code that was not finished when you changed to fast. |
 | `swap` | `from`: turns of the story that the AI wrote, because you chose other code. `turns[]`: the new ones, with `to` (the step), `code` and `turn`. |
 | `questions[]` | `from`: `ai` or `developer`. `step`, `ask`, `answer`. For a question of the AI also `ideas_found`, `first_found` and `best_found` (how many ideas the first and the best answer had), `feedback`, `tries`, and `compared_by`: `ai` or `developer`. |
 | `final_question` | The same fields for your answer, and `ai_is_wrong`: your note if the AI is wrong. |

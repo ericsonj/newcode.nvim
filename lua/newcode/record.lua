@@ -108,12 +108,24 @@ function M.set_kept(record, step, kept, note)
   turn.kept, turn.note = kept, note ~= "" and note or nil
 end
 
----Save the result of a run of the checks.
-function M.set_turn(record, step, failing)
+---The checks ran, or wanted to run, with code of the developer.
+function M.add_try(record, step)
+  local turn = turn_of(record, step)
+  turn.tries = (tonumber(turn.tries) or 0) + 1
+end
+
+---Keep code that is not finished while the story is read fast, or forget it with nil.
+function M.set_draft(record, step, lines)
+  turn_of(record, step).draft = lines
+end
+
+---Save the result of a run of the checks. Only a try can be a failed run: saving the
+---empty function is not one.
+function M.set_turn(record, step, failing, is_try)
   local turn = turn_of(record, step)
   turn.passed = #failing == 0
   turn.failing = failing
-  turn.failed_runs = (tonumber(turn.failed_runs) or 0) + (turn.passed and 0 or 1)
+  turn.failed_runs = (tonumber(turn.failed_runs) or 0) + ((is_try and not turn.passed) and 1 or 0)
 end
 
 ---No check ran, so there is no failed run. But an old result is not valid now.

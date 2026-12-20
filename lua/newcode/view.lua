@@ -8,6 +8,7 @@ local agent = require("newcode.agent")
 local help = require("newcode.help")
 local input = require("newcode.input")
 local map_mod = require("newcode.map")
+local mode = require("newcode.mode")
 local panel = require("newcode.panel")
 local record_mod = require("newcode.record")
 local process = require("newcode.process")
@@ -95,7 +96,7 @@ local function render()
   end
   vim.api.nvim_win_call(S.panel_win, function()
     -- The last pages are a list of choices, so the cursor starts on the first.
-    local line = not S.pages[S.index].step and page.first_action or page.cursor
+    local line = page.at_choices and page.first_action or page.cursor
     local from, to = line, line
     if S.reveal and page[S.reveal] then
       from, to = page[S.reveal][1], page[S.reveal][2] -- the newest answer
@@ -293,7 +294,7 @@ local function go(index)
     S.unstaged = unstaged()
   end
   -- The last pages have choices and no code, so you work in the story.
-  if kind == "final" or kind == "approve" then
+  if kind == "final" or kind == "approve" or (kind == "overview" and S.must_choose()) then
     S.at_choices = true
     vim.api.nvim_set_current_win(S.panel_win)
   elseif S.at_choices then
@@ -372,6 +373,8 @@ local function run_checks(step, after)
   for i, name in ipairs(record_mod.tests(step)) do
     run.items[i] = { name = name, state = "running" }
   end
+  local body = swap.body_of(S, step.code[1]) or {}
+  local is_try = help.is_try(step.your_turn, table.concat(body, "\n"))
   runner.stop()
   S.runs[step.id] = run
   render()
@@ -398,10 +401,13 @@ local function run_checks(step, after)
     end
     run.state = res.error and "error" or #failing > 0 and "fail" or "pass"
     run.failing = #failing
+    if is_try then
+      record_mod.add_try(S.record, step)
+    end
     if res.nothing_ran then
       record_mod.forget_run(S.record, step)
     else
-      record_mod.set_turn(S.record, step, failing)
+      record_mod.set_turn(S.record, step, failing, is_try)
     end
     game.sync(S, { kind = "step", step = step })
     save()
@@ -629,7 +635,9 @@ function M.swap()
   end
   local buf = vim.api.nvim_get_current_buf()
   local file = S.buffers[buf]
-  if S.preparing then
+  if S.story.hidden then
+    return refuse("you read this story fast. Change to learn on the first page")
+  elseif S.preparing then
     return refuse("the AI is still working on the last one")
   elseif not S.agent then
     return refuse("it needs Claude Code, see `agent` in the config")
@@ -680,6 +688,10 @@ function M.help()
   local more = help.next(step, turn)
   if not more then
     return vim.notify("newcode: the AI wrote it, there is no more help")
+  elseif more.locked then
+    local keys = config.options.keys
+    local other = keys.skip and (" Or skip the step with " .. keys.skip .. ".") or ""
+    return vim.notify("newcode: the AI version opens after one try. Write something and save, right or wrong." .. other)
   end
   if more.rung == "gaps" and not replace_body(step, help.snippet(step.your_turn)) then
     return
@@ -777,7 +789,79 @@ local function approve(stage)
   finish("approved", message)
 end
 
+---The pages of the story. They change with the way to read it.
+local function build_pages()
+  S.pages, S.steps = { { kind = "overview" } }, {}
+  for c, chapter in ipairs(S.story.chapters) do
+    for _, step in ipairs(chapter.steps) do
+      S.pages[#S.pages + 1] = { kind = "step", chapter = c, step = step }
+      S.steps[#S.steps + 1] = step
+    end
+  end
+  if S.story.final_question then
+    S.pages[#S.pages + 1] = { kind = "final" }
+  end
+  S.pages[#S.pages + 1] = { kind = "approve" }
+end
+
+---Learn with exercises, or read fast. Fast puts the finished code in your files, and
+---learn takes it out again, but only where nobody changed it. Code that you did not
+---finish waits in the record.
+local function choose(how)
+  local blocked = swap.unsaved(S)
+  if blocked then
+    return vim.notify("newcode: save or undo " .. blocked .. " first", vim.log.levels.WARN)
+  end
+  if how == "fast" then
+    for _, step in ipairs(swap.open_turns(S)) do
+      local now = swap.body_of(S, step.code[1])
+      if not now or not swap.write_body(S, step.code[1], step.your_turn.solution) then
+        return vim.notify("newcode: your function was not found in " .. step.code[1].file, vim.log.levels.ERROR)
+      elseif help.is_try(step.your_turn, table.concat(now, "\n")) then
+        record_mod.set_draft(S.record, step, now) -- your code is not finished, but it is yours
+      end
+    end
+  end
+  mode.apply(S.story, how)
+  if how == "learn" and S.record.mode == "fast" then
+    for _, step in ipairs(swap.open_turns(S)) do
+      local draft = (S.record.turns[step.id] or {}).draft
+      local before = draft or (step.your_turn.stub and { step.your_turn.stub })
+      if before and vim.deep_equal(swap.body_of(S, step.code[1]), step.your_turn.solution) then
+        swap.write_body(S, step.code[1], before)
+      end
+      if draft then
+        record_mod.set_draft(S.record, step, nil)
+      end
+    end
+  end
+  S.record.mode, S.runs = how, {}
+  save()
+  build_pages()
+  M.refresh()
+  go(2)
+end
+
+---For :Newcode fast and :Newcode learn, at any moment of the story.
+function M.read_fast()
+  if valid() then
+    choose("fast")
+  end
+end
+
+function M.learn()
+  if valid() then
+    choose("learn")
+  end
+end
+
 local acts = {
+  learn = function()
+    choose("learn")
+  end,
+  fast = function()
+    choose("fast")
+  end,
   reply = function()
     M.reply()
   end,
@@ -1159,6 +1243,11 @@ function M.open(session)
     result = function(id)
       return game.result(S, id)
     end,
+    must_choose = function()
+      local turns, questions = mode.count(S.story)
+      local open = S.record.status == "open" and not S.record.mode
+      return config.options.offer_fast and open and turns + questions > 0
+    end,
     versions = versions,
     -- A test is usually the same kind of file, so a rule that fits the code is a
     -- good sign that the project can run tests.
@@ -1183,16 +1272,7 @@ function M.open(session)
     places = places,
   })
   game.open(S)
-  for c, chapter in ipairs(S.story.chapters) do
-    for _, step in ipairs(chapter.steps) do
-      S.pages[#S.pages + 1] = { kind = "step", chapter = c, step = step }
-      S.steps[#S.steps + 1] = step
-    end
-  end
-  if S.story.final_question then
-    S.pages[#S.pages + 1] = { kind = "final" }
-  end
-  S.pages[#S.pages + 1] = { kind = "approve" }
+  build_pages()
 
   -- Start with the global view. Later, continue at the first open step, or at
   -- the end when every step is read.

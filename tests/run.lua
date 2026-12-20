@@ -120,6 +120,7 @@ local record = require("newcode.record")
 local story_mod = require("newcode.story")
 
 config.defaults.agent = false -- no test calls the real Claude
+config.defaults.offer_fast = false -- only the tests of this question want it
 config.setup({})
 
 local function load(dir)
@@ -494,7 +495,11 @@ test("turn: without a test command the reason is shown and nothing is recorded",
   write_turn(code, solution)
   wait_for(panel, "This project has no test command for src/auth/login.test.ts")
   has(text(panel), "→ Show a prompt for your AI agent")
-  eq({}, saved_record(dir).turns)
+  eq({ 1, 0, nil }, {
+    saved_record(dir).turns.decide.tries,
+    saved_record(dir).turns.decide.failed_runs,
+    saved_record(dir).turns.decide.passed,
+  })
   config.setup({})
   vim.cmd("Newcode")
 end)
@@ -655,6 +660,20 @@ test("help: hints, then gaps, then the AI, one at a time", function()
   has(text(panel), "_2_  Which failures still count?")
   eq({ "gaps", "developer" }, { turn().help, turn().written_by })
 
+  -- The AI version is locked: open gaps are not a try.
+  has(text(panel), "opens after one try")
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
+  wait_for(panel, "No check could run.") -- open gaps are not valid TypeScript
+  eq({ nil, 0 }, { turn().tries, turn().failed_runs })
+  notes = {}
+  press("<Space>vh")
+  has(notes[1], "opens after one try")
+  has(table.concat(body(), "\n"), "_1_")
+  write_turn(code, no_window)
+  wait_for(panel, "lets the AI write it")
+  eq({ 1, 1 }, { turn().tries, turn().failed_runs })
   press("<Space>vh")
   has(table.concat(body(), "\n"), "return recent.length >= loginLimit.max")
   has(text(panel), "The AI wrote this step.")
@@ -670,6 +689,49 @@ test("help: hints, then gaps, then the AI, one at a time", function()
   eq("ai", turn().written_by)
   vim.cmd("Newcode")
 end)
+test("help: a try is code of your own, right or wrong", function()
+  local help = require("newcode.help")
+  local turn = { stub = '  error("newcode: your turn")' }
+  local function is_try(body)
+    return help.is_try(turn, body)
+  end
+  eq({ true, true }, { is_try("  return 1"), is_try("  -- no idea\n  return nil") })
+  eq({ false, false }, { is_try(""), is_try("  \n\t") })
+  eq({ false, false }, { is_try(turn.stub), is_try("  local a = 1\n" .. turn.stub) })
+  eq({ false, true }, { is_try("  return loss _1_"), is_try("  return a_1") })
+  eq({ false, false, true, true }, {
+    help.has_tried(nil),
+    help.has_tried({ tries = 0, failed_runs = 3 }),
+    help.has_tried({ tries = 1 }),
+    help.has_tried({ failed_runs = 2 }), -- a record from before
+  })
+end)
+test("help: saving the empty function does not open the AI version", function()
+  local dir = demo()
+  local panel, code = session(dir)
+  press("]n]n]n]n")
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
+  wait_for(panel, "✗ no failures: allowed")
+  eq(0, saved_record(dir).turns.decide.failed_runs)
+  press("<Space>vh<Space>vh<Space>vh")
+  press("<Esc>")
+  notes = {}
+  press("<Space>vh")
+  has(notes[1], "Or skip the step with <leader>vs")
+  eq("gaps", saved_record(dir).turns.decide.help)
+  vim.cmd("Newcode")
+  vim.cmd("silent! bwipeout! " .. dir .. "/src/auth/rate-limit.ts")
+end)
+test("help: without checks the AI version is never locked", function()
+  local help = require("newcode.help")
+  local turn = { solution = { "x" }, hints = {}, gaps = {} }
+  eq({ "ai", nil }, { help.next({ your_turn = turn }).rung, help.next({ your_turn = turn }).locked })
+  turn.checks = { file = "a", tests = { "t" } }
+  eq({ "ai", true }, { help.next({ your_turn = turn }).rung, help.next({ your_turn = turn }).locked })
+end)
+
 test("help: u brings back the code that was replaced", function()
   local panel, code = session(demo())
   press("]n]n]n]n")
@@ -1335,6 +1397,140 @@ test("game: turned off, nothing is shown and nothing is saved", function()
   config.setup({ agent = false })
 end)
 
+-- Learn or fast ----------------------------------------------------------------------
+
+local function ask_mode()
+  config.setup({ agent = false, offer_fast = true })
+end
+
+test("mode: the first page asks, and learn keeps the exercises", function()
+  ask_mode()
+  local dir = demo()
+  local panel = session(dir)
+  eq(
+    { panel, "→ Learn: write 1 part and answer 2 questions" },
+    { vim.api.nvim_get_current_win(), vim.api.nvim_get_current_line() }
+  )
+  has(text(panel), "The global view")
+  press("<CR>")
+  has(text(panel), "Step 1 of 6")
+  eq("learn", saved_record(dir).mode)
+  has(text(panel), "4  Decide who is blocked  you")
+  has(file_text(dir, "src/auth/rate-limit.ts"), "newcode: your turn")
+  press("[n")
+  assert(not text(panel):find("How do you want to read", 1, true))
+  vim.cmd("Newcode")
+  panel = session(dir)
+  assert(not text(panel):find("How do you want to read", 1, true))
+  vim.cmd("Newcode")
+  config.setup({})
+end)
+test("mode: fast finishes the code, hides the exercises, and nothing counts", function()
+  fresh_profile()
+  ask_mode()
+  local dir = demo()
+  local panel, code = session(dir)
+  choose(panel, "Fast: only read")
+  eq(code, vim.api.nvim_get_current_win())
+  has(file_text(dir, "src/auth/rate-limit.ts"), "return recent.length >= loginLimit.max")
+  assert(not file_text(dir, "src/auth/rate-limit.ts"):find("newcode: your turn", 1, true))
+  for _, hidden in ipairs({ "  you", "Final question", "problem" }) do
+    assert(not text(panel):find(hidden, 1, true), hidden .. " in:\n" .. text(panel))
+  end
+  press("]n]n]n")
+  has(text(panel), "Step 4 of 6")
+  for _, hidden in ipairs({ "Your turn", "Checks", "Help" }) do
+    assert(not text(panel):find(hidden, 1, true), hidden)
+  end
+  notes = {}
+  press("V<Space>vx")
+  has(notes[1], "you read this story fast")
+  assert(not text(panel):find("you write", 1, true) and not text(panel):find("write this code", 1, true))
+  press("[n[n[n<Space>vd<Space>vd<Space>vd<Space>vd<Space>vd<Space>vd")
+  has(text(panel), "You know this change. Approve it?")
+  has(text(panel), "fast, without exercises")
+  notes = {}
+  choose(panel, "Approve, without git")
+  assert(not table.concat(notes, "\n"):find("Rating", 1, true))
+  eq({ {}, "fast", "approved" }, { profile.load().results, saved_record(dir).mode, saved_record(dir).status })
+  config.setup({})
+end)
+test("mode: from fast to learn the exercise comes back, but never over your changes", function()
+  ask_mode()
+  local dir = demo()
+  local file = "src/auth/rate-limit.ts"
+  local before = file_text(dir, file)
+  local panel, code = session(dir)
+  choose(panel, "Fast: only read")
+  vim.cmd("Newcode")
+  panel, code = session(dir)
+  has(text(panel), "You read it fast. The AI wrote your part.")
+  choose(panel, "Change to learn")
+  eq(before, file_text(dir, file))
+  has(text(panel), "4  Decide who is blocked  you")
+  has(text(panel), "Final question")
+
+  -- Code that does not pass yet waits in the record, and comes back.
+  press("]n]n]n")
+  write_turn(code, no_window)
+  wait_for(panel, "✗ 5 old failures: allowed")
+  local unfinished = file_text(dir, file)
+  vim.cmd("Newcode fast")
+  has(file_text(dir, file), "return recent.length >= loginLimit.max")
+  eq(no_window, saved_record(dir).turns.decide.draft)
+  vim.cmd("Newcode")
+  panel, code = session(dir)
+  vim.cmd("Newcode learn")
+  eq({ unfinished, nil }, { file_text(dir, file), saved_record(dir).turns.decide.draft })
+
+  -- Your code that passes stays, also when you go to fast and back.
+  press("]n]n]n")
+  write_turn(code, solution)
+  wait_for(panel, "All checks pass")
+  local mine = file_text(dir, file)
+  vim.cmd("Newcode fast")
+  eq(mine, file_text(dir, file))
+  vim.cmd("Newcode")
+  config.setup({})
+end)
+test("mode: unsaved code stops the change, and a story without exercises does not ask", function()
+  ask_mode()
+  local dir = demo()
+  local panel = session(dir)
+  local buf = vim.fn.bufadd(dir .. "/src/auth/rate-limit.ts")
+  vim.fn.bufload(buf)
+  vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "// mine" })
+  notes = {}
+  choose(panel, "Fast: only read")
+  has(notes[1], "save or undo src/auth/rate-limit.ts first")
+  eq(nil, vim.uv.fs_stat(dir .. "/.newcode/login-rate-limit/record.json"))
+  vim.cmd("Newcode")
+  vim.cmd("silent! bwipeout! " .. buf)
+
+  local story, path = load(dir)
+  story.final_question = nil
+  for _, step in ipairs(story.chapters[1].steps) do
+    step.your_turn, step.question = nil, nil
+  end
+  write(path, vim.json.encode(story))
+  panel = session(dir)
+  assert(not text(panel):find("How do you want to read", 1, true))
+  vim.cmd("Newcode")
+  config.setup({})
+end)
+test("mode: the list of stories counts a fast story right", function()
+  ask_mode()
+  local dir = demo()
+  local panel = session(dir)
+  choose(panel, "Fast: only read")
+  press("<Space>vd<Space>vd<Space>vd<Space>vd<Space>vd<Space>vd")
+  vim.cmd("Newcode")
+  local story = load(dir)
+  local saved = assert(record.load(dir .. "/.newcode/login-rate-limit/record.json", story))
+  require("newcode.mode").apply(story, saved.mode)
+  eq("6 of 6 steps understood", record.status(saved, story_mod.steps(story)))
+  config.setup({})
+end)
 test("approve: early approval says what was not understood, and stages only when asked", function()
   local dir = demo()
   local function staged()

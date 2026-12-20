@@ -168,7 +168,8 @@ function M.run(story, source, opts)
     known(idea.step, "Final question")
   end
 
-  if not turn_in_always then
+  -- In fast mode the developer chose to have no turn at all.
+  if not turn_in_always and not story.hidden then
     for _, file in ipairs(source.changed) do
       if matches(always, file) and not matches(never, file) and source.new(file) then
         report(("The config always gives a turn here, but the story has none: %s"):format(file), file, 1)

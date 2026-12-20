@@ -44,7 +44,7 @@ Exit code 0 means fine. Any other code means: read the text, fix, run again.
 6. **Write** `.newcode/<id>/story.json`. `<id>` is short, like `login-rate-limit`.
 7. **Prepare "your turn"**: move the real code to `solution`, and leave the `stub` in the file.
 8. **Run `check`, then `prove`.** Fix until both exit with 0.
-9. **Tell the user**, in a few lines: the story is ready, open it with `<leader>vv`, which step is theirs, that the tests of that step fail until they write it, and anything you could not prove.
+9. **Tell the user**, in a few lines: the story is ready, open it with `<leader>vv`, which step is theirs, that the tests of that step fail until they write it or choose "fast", and anything you could not prove.
 
 Never commit. Never create or edit `record.json`: it belongs to the plugin.
 
@@ -80,6 +80,7 @@ Leave out what the change does not have.
 
 - Write in the language the user uses with you. Short sentences, common words. Explain each technical word once, in `concept`.
 - One idea per step, at most 80 words. The panel is narrow.
+- The developer can read a story fast, without exercises. So `text` never says "you write it": that belongs in `goal`.
 - Say **why**, and what it costs. The code already says what.
 - Every claim must be true in the code. Open the file and check it.
 - `summary`: what is different now for a user of the system, in 2 to 4 sentences.
@@ -95,6 +96,7 @@ Boxes are the parts that changed, plus the unchanged parts they need (without `s
 ### Your turn
 
 - `rules` says who picks. `ai`: you pick. `rules`: only in the `always` paths. `me`: propose 2 or 3 places with a reason, then **stop and wait for the user's choice**.
+- Always prepare the exercise. In Neovim the developer chooses between "learn" and "fast", and in fast mode the plugin puts your `solution` in the file.
 - Pick the code where a wrong decision hurts most, not the longest and not the easiest. One turn for each story, two at most.
 - **Only code that you wrote in this change.** Never replace code that the developer wrote. For a change that is already committed, ask first.
 - The place must be one block: `from` ends with the line just before the body, and `to` is the line just after it. In Python, `to` can be the empty line after the function.

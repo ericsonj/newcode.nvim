@@ -1,5 +1,6 @@
 -- Text of the story panel. Pure: it builds lines, the view shows them.
 local help = require("newcode.help")
+local mode = require("newcode.mode")
 local record_mod = require("newcode.record")
 local talk = require("newcode.talk")
 
@@ -232,6 +233,7 @@ local function asked(page, state, at)
 end
 
 local function final_page(page, state, at)
+  page.at_choices = true
   page:add({ { "Final question, in your own words", "NewcodeMuted" } })
   page:blank()
   page:text(talk.question(state, at).ask, "NewcodeTitle")
@@ -260,6 +262,7 @@ local function row(page, name, value, hl)
 end
 
 local function approve_page(page, state)
+  page.at_choices = true
   local record, open = state.record, talk.open_steps(state)
   local steps = state.steps
   if record.status == "approved" then
@@ -280,6 +283,9 @@ local function approve_page(page, state)
     ("%d of %d understood"):format(#steps - #open, #steps),
     #open == 0 and "NewcodeDone" or "NewcodeWarn"
   )
+  if record.mode == "fast" then
+    row(page, "Reading", "fast, without exercises", "NewcodeWarn")
+  end
   for _, item in ipairs(open) do
     page:add(
       { { ("  %d  %s: %s"):format(item.number, item.step.title, item.reason), "NewcodeWarn" } },
@@ -346,6 +352,30 @@ local function approve_page(page, state)
   action(page, "Not now", { act = "close" })
 end
 
+---The first decision of a story: learn with exercises, or read it fast.
+local function reading(page, state)
+  local record = state.record
+  if state.must_choose() then
+    local turns, questions = mode.count(state.story)
+    local parts = {}
+    if turns > 0 then
+      parts[#parts + 1] = ("write %d part%s"):format(turns, turns == 1 and "" or "s")
+    end
+    if questions > 0 then
+      parts[#parts + 1] = ("answer %d question%s"):format(questions, questions == 1 and "" or "s")
+    end
+    page.at_choices = true
+    page:add({ { "How do you want to read this change?", "NewcodeHeading" } })
+    action(page, "Learn: " .. table.concat(parts, " and "), { act = "learn" })
+    action(page, "Fast: only read, nothing counts", { act = "fast" })
+    page:blank()
+  elseif record.mode == "fast" and record.status ~= "approved" then
+    page:add({ { "You read it fast. The AI wrote your part.", "NewcodeMuted" } })
+    action(page, "Change to learn", { act = "learn" })
+    page:blank()
+  end
+end
+
 local function overview(page, state)
   local record = state.record
   if record.status == "approved" then
@@ -355,6 +385,7 @@ local function overview(page, state)
     page:add({ { "Sent back. Waiting for a new version from the AI.", "NewcodeWarn" } })
     page:blank()
   end
+  reading(page, state)
   local view = state.story.overview
   page:add({ { "The global view", "NewcodeTitle" } })
   page:blank()
@@ -560,7 +591,7 @@ local function footer(page, state, at, width)
   local list = { { keys.next, "next" }, { keys.prev, "previous" } }
   if at.step then
     vim.list_extend(list, { { keys.done, "understood" }, { keys.skip, "skip" }, { keys.undo, "open again" } })
-    if state.agent then
+    if state.agent and not state.story.hidden then
       list[#list + 1] = { keys.swap, "write this code" }
     end
   end

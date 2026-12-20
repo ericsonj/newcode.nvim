@@ -9,8 +9,23 @@ function M.used(turn)
   return turn and turn.help or "body", turn and tonumber(turn.hints) or 0
 end
 
----The next step of the ladder, or nil at the end.
----@return table? { rung, hints, text }
+---True if this code is a try of the developer, right or wrong.
+---@param body string what is now between the first and the last line of the function
+function M.is_try(your_turn, body)
+  local has_code = body:find("%S") ~= nil
+  local has_stub = your_turn.stub ~= nil and body:find(your_turn.stub, 1, true) ~= nil
+  local has_gap = body:find("_%d_") ~= nil
+  return has_code and not has_stub and not has_gap
+end
+
+---True if the developer ran code of their own at least once. Old records have no tries.
+function M.has_tried(turn)
+  return turn ~= nil and (tonumber(turn.tries or turn.failed_runs) or 0) > 0
+end
+
+---The next step of the ladder, or nil at the end. The AI version is locked until the
+---first try, because reading an answer teaches little before you looked for it.
+---@return table? { rung, hints, text, locked? }
 function M.next(step, turn)
   local your_turn = step.your_turn
   local rung, shown = M.used(turn)
@@ -24,6 +39,16 @@ function M.next(step, turn)
       text = ("replaces your code with the AI version, with %d gap%s to fill"):format(gaps, gaps == 1 and "" or "s"),
     }
   elseif rung ~= "ai" then
+    local checks = your_turn.checks
+    -- Without checks nothing runs, so the plugin cannot see a try.
+    if checks and #checks.tests > 0 and not M.has_tried(turn) then
+      return {
+        rung = "ai",
+        hints = shown,
+        locked = true,
+        text = "opens after one try. Write something and save, right or wrong",
+      }
+    end
     return { rung = "ai", hints = shown, text = "lets the AI write it. The record says it is not yours" }
   end
 end

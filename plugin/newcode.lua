@@ -21,6 +21,8 @@ local actions = {
   "check",
   "setup",
   "approve",
+  "learn",
+  "fast",
 }
 
 vim.api.nvim_create_user_command("Newcode", function(cmd)
@@ -30,7 +32,8 @@ vim.api.nvim_create_user_command("Newcode", function(cmd)
     return
   end
   -- setup() is the function for your config, so the command has another name there.
-  require("newcode")[action == "setup" and "setup_project" or action]()
+  local names = { setup = "setup_project", fast = "read_fast" }
+  require("newcode")[names[action] or action]()
 end, {
   nargs = "?",
   desc = "Read an AI change as a story",

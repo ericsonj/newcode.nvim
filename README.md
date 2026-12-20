@@ -9,6 +9,7 @@ The idea is in [Brainstorm.md](Brainstorm.md). The file format is in [StoryForma
 Works today:
 
 - Story on the left, the real file on the right.
+- Each story asks first: learn with exercises, or read it fast.
 - Starts with the global view, then one step at a time.
 - Compares the story with `git diff`, without AI. Anything the story does not explain is listed.
 - Lines where only spaces changed, for example after a formatter, are one short line for each file, not a problem.
@@ -121,6 +122,7 @@ opts = {
     always = {},
     never = {},
   },
+  offer_fast = true, -- ask "learn or fast" on the first page. false: always learn
   game = true, -- the rating. false: nothing about it is shown or saved
   agent = { cmd = "claude", model = "sonnet", timeout = 120000 }, -- false: no AI
   keys = {
@@ -147,6 +149,17 @@ Three keys call Claude Code (`claude -p`): `<leader>va`, `<leader>vr` and `<lead
 - It skips hooks, plugins and `CLAUDE.md`, and keeps your permission rules. `.env` files are always blocked.
 - Your question, your answer, the text of the step and the diff of its files are sent to Claude.
 - With `agent = false`, or when a call fails, you compare your answer with the ideas yourself.
+
+## Learn or fast
+
+Not every change is for learning. So the first page of a story asks how you want to read it:
+
+- **Learn:** you write a part and answer the questions.
+- **Fast:** the plugin puts the finished code in your file, and hides the exercises. Nothing counts for or against your rating, and the record says that you read it fast.
+
+You can change your mind on the first page, or with `:Newcode fast` and `:Newcode learn`. Your own code is never lost: when its checks pass it stays in the file, and when it is not finished it comes back if you change to learn.
+
+When you learn, help grows only when you ask. The AI version opens after **one try of your own**, right or wrong. Saving the empty function is not a try. You can always skip the step.
 
 ## Rating
 

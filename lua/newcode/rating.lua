@@ -2,6 +2,8 @@
 --
 -- You play against exercises. Solving one that is hard for you gives many points, an
 -- easy one gives few. The level of an exercise says how strong it is.
+local help = require("newcode.help")
+
 local M = {}
 
 M.LEVELS = { 800, 1000, 1200, 1400, 1600 }
@@ -38,7 +40,7 @@ end
 function M.score_turn(turn)
   local hints = tonumber(turn.hints) or 0
   if turn.written_by == "ai" then
-    return (tonumber(turn.failed_runs) or 0) > 0 and 0.2 or 0
+    return help.has_tried(turn) and 0.2 or 0
   elseif turn.help == "gaps" then
     return 0.6
   elseif hints > 1 then

@@ -37,6 +37,7 @@ local function describe(item)
   if record then
     -- A swap changes which steps need checks, so it changes what is understood.
     require("newcode.swap").apply(story, record)
+    require("newcode.mode").apply(story, record.mode)
     status = record_mod.status(record, story_mod.steps(story))
   end
   -- An AI writes the title. A line break in it would break the list.
@@ -62,6 +63,7 @@ local function open_story(root, item)
     return notify(record_err, vim.log.levels.ERROR)
   end
   require("newcode.swap").apply(story, record)
+  require("newcode.mode").apply(story, record.mode)
   if options.record == "private" then
     local ok, err = git.exclude(root)
     if not ok then
@@ -160,7 +162,21 @@ function M.toggle()
   end
 end
 
-for _, action in ipairs({ "next", "prev", "done", "skip", "undo", "map", "help", "ask", "reply", "compare", "swap" }) do
+for _, action in ipairs({
+  "next",
+  "prev",
+  "done",
+  "skip",
+  "undo",
+  "map",
+  "help",
+  "ask",
+  "reply",
+  "compare",
+  "swap",
+  "learn",
+  "read_fast",
+}) do
   M[action] = function()
     local view = require("newcode.view")
     if not view.is_open() then

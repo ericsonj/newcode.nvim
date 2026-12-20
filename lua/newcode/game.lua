@@ -1,4 +1,5 @@
 -- Connects a story with the rating: which exercises it has, and what they gave you.
+local help = require("newcode.help")
 local profile = require("newcode.profile")
 local rating = require("newcode.rating")
 local record_mod = require("newcode.record")
@@ -133,8 +134,8 @@ function M.approve(S)
       -- You answered, but the AI did not compare it. That is not a skip.
       if not result and not wrong and not entry then
         local turn = exercise.turn and S.record.turns[page.step.id] or {}
-        local tried = (tonumber(turn.failed_runs) or 0) > 0
-        result = { score = turn.written_by == "ai" and rating.score_turn(turn) or 0, skipped = not tried or nil }
+        local skipped = not help.has_tried(turn) or nil
+        result = { score = turn.written_by == "ai" and rating.score_turn(turn) or 0, skipped = skipped }
       end
       if result then
         put(S, exercise, result)

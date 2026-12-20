@@ -132,6 +132,23 @@ local function ending(page, state)
   end
 end
 
+---What an exercise changed in your rating, at the moment you solve it.
+local function reward(page, state, id, title, hl)
+  local got = state.result(id)
+  if not got then
+    return
+  end
+  local up = got.change > 0
+  local change = ("%s %+d"):format(up and "▲" or "▼", got.change)
+  page:blank()
+  page:add({ { title, hl } })
+  page:add({
+    { got.label .. "  " },
+    { tostring(got.rating), "NewcodeStrong" },
+    { "  " .. (got.change == 0 and "no change" or change), up and "NewcodeDone" or "NewcodeWarn" },
+  })
+end
+
 ---A question of the AI, the answer, and what is missing in it.
 local function dialog(page, state, at)
   local question, entry = talk.question(state, at), talk.answer(state, at)
@@ -178,6 +195,15 @@ local function dialog(page, state, at)
     page:blank()
     page:text(entry.feedback)
   end
+  local part = (entry.best_found or 0) / #question.ideas
+  local title = part == 1 and "✓ Solved" or part >= 0.5 and "Half right" or "Not yet. Try again"
+  reward(
+    page,
+    state,
+    at.step and "question:" .. at.step.id or "final",
+    title,
+    part == 1 and "NewcodeDone" or "NewcodeWarn"
+  )
 end
 
 ---Questions of the developer, with the answers of the AI.
@@ -441,6 +467,7 @@ local function checks(page, state, step)
     })
   elseif run.state == "pass" and keys.done then
     page:add({ { "All checks pass. Press " .. keys.done .. ".", "NewcodeDone", raw = true } })
+    reward(page, state, "turn:" .. step.id, "✓ Solved", "NewcodeDone")
   end
   local turn = state.record.turns[step.id]
   if turn and turn.passed and turn.written_by ~= "ai" then

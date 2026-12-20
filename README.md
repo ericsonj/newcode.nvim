@@ -16,6 +16,7 @@ Works today:
 - Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
 - Questions: the AI asks you, and you ask the AI. A missing idea is never revealed, only where to read again.
 - The final question, and approve: with a record of what you skipped. It can stage the files, or send the change back to the AI.
+- A rating that grows with the code you write and the questions you answer. A try always costs less than a skip.
 - A Claude Code skill writes the story, and checks it.
 - After your checks pass, compare your version with the AI version, and keep the one you prefer.
 - Swap: choose other code to write, and the AI writes the old part.
@@ -120,6 +121,7 @@ opts = {
     always = {},
     never = {},
   },
+  game = true, -- the rating. false: nothing about it is shown or saved
   agent = { cmd = "claude", model = "sonnet", timeout = 120000 }, -- false: no AI
   keys = {
     next = "]n",
@@ -145,6 +147,17 @@ Three keys call Claude Code (`claude -p`): `<leader>va`, `<leader>vr` and `<lead
 - It skips hooks, plugins and `CLAUDE.md`, and keeps your permission rules. `.env` files are always blocked.
 - Your question, your answer, the text of the step and the diff of its files are sent to Claude.
 - With `agent = false`, or when a call fails, you compare your answer with the ideas yourself.
+
+## Rating
+
+Each exercise of a story has a score: the code you write, and each answer. Your rating moves with it, like the ELO of chess, with two differences:
+
+- **A loss is small, and a try costs less than a skip.** So trying is always the better move. Failed runs of the checks never cost anything.
+- **You can win points back.** A better answer replaces the old one.
+
+You have one rating for code in each language, and one for technical questions. A solved exercise counts at once. What you skip counts only when you approve.
+
+It is private: one file in `stdpath("data")/newcode/profile.json`, never in the repository. An answer that you compared yourself, or code without checks, is not measured.
 
 ## Swap
 

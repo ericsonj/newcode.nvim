@@ -49,6 +49,9 @@ M.defaults = {
   -- Claude Code answers your questions and compares your answers with the story.
   -- It can read the project, not change it. false: no AI, you compare yourself.
   agent = { cmd = "claude", model = "sonnet", timeout = 120000 },
+  -- A rating that grows with the exercises you solve. Private, only on this computer.
+  -- false: no rating, and nothing about it is saved.
+  game = true,
   your_turn = {
     -- Who picks the code you write: "ai", "rules" (only in `always` paths),
     -- or "me" (the AI proposes and you choose before it writes the story).

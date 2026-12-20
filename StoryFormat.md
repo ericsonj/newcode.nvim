@@ -80,7 +80,7 @@ In this step, the first `code` entry marks the place to write: `from` is the lin
 | `steps` | For each step: `todo`, `understood` or `skipped`, and the revision you read. |
 | `turns` | Who wrote it, if the checks passed, which ones failed, failed runs, the most help used (`body`, `hints`, `gaps`, `ai`) and how many hints, which version you kept, your note. |
 | `swap` | `from`: turns of the story that the AI wrote, because you chose other code. `turns[]`: the new ones, with `to` (the step), `code` and `turn`. |
-| `questions[]` | `from`: `ai` or `developer`. `step`, `ask`, `answer`. For a question of the AI also `ideas_found`, `feedback`, `tries`, and `compared_by`: `ai` or `developer`. |
+| `questions[]` | `from`: `ai` or `developer`. `step`, `ask`, `answer`. For a question of the AI also `ideas_found`, `first_found` and `best_found` (how many ideas the first and the best answer had), `feedback`, `tries`, and `compared_by`: `ai` or `developer`. |
 | `final_question` | The same fields for your answer, and `ai_is_wrong`: your note if the AI is wrong. |
 
 ## What the plugin checks without AI

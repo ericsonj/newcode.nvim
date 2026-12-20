@@ -38,6 +38,11 @@ end
 function M.reply(S, page, text, update)
   local question, old = M.question(S, page), M.answer(S, page)
   local entry = { answer = text, tries = (old and tonumber(old.tries) or 0) + 1, ideas_found = {} }
+  -- How many ideas the first and the best answer had, because the new one replaces it.
+  if old and old.compared_by == "ai" then
+    entry.first_found = old.first_found or #old.ideas_found
+    entry.best_found = old.best_found or #old.ideas_found
+  end
   if page.kind == "final" then
     S.record.final_question = entry
   else
@@ -63,6 +68,8 @@ function M.reply(S, page, text, update)
       entry.compared_by = "developer"
     else
       entry.ideas_found, entry.feedback, entry.compared_by = res.found, res.feedback, "ai"
+      entry.first_found = entry.first_found or #res.found
+      entry.best_found = math.max(entry.best_found or 0, #res.found)
     end
     update()
   end)

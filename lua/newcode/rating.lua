@@ -1,0 +1,71 @@
+-- The learning ELO. Pure: numbers in, numbers out. It knows no files and no screen.
+--
+-- You play against exercises. Solving one that is hard for you gives many points, an
+-- easy one gives few. The level of an exercise says how strong it is.
+local M = {}
+
+M.LEVELS = { 800, 1000, 1200, 1400, 1600 }
+M.START = 1000
+
+-- The first results of a skill move the rating more, because we know little about you.
+local FAST, SLOW, FAST_RESULTS = 32, 16, 10
+
+---A loss is made smaller, so that trying is always better than skipping.
+---@param loss number below zero
+---@param skipped boolean
+local function soften(loss, skipped)
+  if skipped then
+    return loss / 4
+  end
+  return loss / 8
+end
+
+---How much one result changes a rating.
+---@param you number the rating before
+---@param result table level (1 to 5), score (0 to 1), skipped?
+---@param count number results of this skill before this one
+function M.change(you, result, count)
+  -- The score that somebody with your rating gets on average.
+  local expected = 1 / (1 + 10 ^ ((M.LEVELS[result.level] - you) / 400))
+  local change = (count < FAST_RESULTS and FAST or SLOW) * (result.score - expected)
+  if change < 0 then
+    return soften(change, result.skipped == true)
+  end
+  return change
+end
+
+---Score of code that you wrote. Failed runs do not count: they are tries.
+function M.score_turn(turn)
+  local hints = tonumber(turn.hints) or 0
+  if turn.written_by == "ai" then
+    return (tonumber(turn.failed_runs) or 0) > 0 and 0.2 or 0
+  elseif turn.help == "gaps" then
+    return 0.6
+  elseif hints > 1 then
+    return 0.8
+  end
+  return hints == 1 and 0.9 or 1
+end
+
+---Score of an answer. The first one counts complete, what you improve later counts half.
+function M.score_question(first, best, total)
+  return (first + (best - first) / 2) / total
+end
+
+---The ratings, from all the results in order. Nothing else is saved, so a result can
+---be replaced and everything after it is right again.
+---@return table skills { [skill] = { rating, count } }
+---@return table changes { [key of a result] = { skill, rating, change } }
+function M.replay(results)
+  local skills, changes = {}, {}
+  for _, result in ipairs(results) do
+    local skill = skills[result.skill] or { rating = M.START, count = 0 }
+    skills[result.skill] = skill
+    local change = M.change(skill.rating, result, skill.count)
+    skill.rating, skill.count = skill.rating + change, skill.count + 1
+    changes[result.key] = { skill = result.skill, rating = skill.rating, change = change }
+  end
+  return skills, changes
+end
+
+return M

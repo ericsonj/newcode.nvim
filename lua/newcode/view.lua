@@ -2,6 +2,7 @@
 local anchor = require("newcode.anchor")
 local check = require("newcode.check")
 local config = require("newcode.config")
+local game = require("newcode.game")
 local git = require("newcode.git")
 local agent = require("newcode.agent")
 local help = require("newcode.help")
@@ -402,6 +403,7 @@ local function run_checks(step, after)
     else
       record_mod.set_turn(S.record, step, failing)
     end
+    game.sync(S, { kind = "step", step = step })
     save()
     render()
     if after then
@@ -695,7 +697,9 @@ end
 ---Show new text of a conversation. The story may be closed by then.
 local function updater()
   local session = S
+  local page = S.pages[S.index]
   return function()
+    game.sync(session, page)
     record_mod.save(session.record_path, session.record)
     if S == session and valid() then
       render()
@@ -747,6 +751,9 @@ local function finish(status, message)
   S.record.not_explained = #S.problems > 0 and vim.tbl_map(function(problem)
     return problem.text
   end, S.problems) or nil
+  if status == "approved" then
+    message = message .. game.approve(S)
+  end
   save()
   M.close()
   vim.notify("newcode: " .. message)
@@ -1148,6 +1155,10 @@ function M.open(session)
     above = {},
     errors = {},
     agent = agent.available(),
+    game = config.options.game,
+    result = function(id)
+      return game.result(S, id)
+    end,
     versions = versions,
     -- A test is usually the same kind of file, so a rule that fits the code is a
     -- good sign that the project can run tests.
@@ -1171,6 +1182,7 @@ function M.open(session)
     targets = {},
     places = places,
   })
+  game.open(S)
   for c, chapter in ipairs(S.story.chapters) do
     for _, step in ipairs(chapter.steps) do
       S.pages[#S.pages + 1] = { kind = "step", chapter = c, step = step }

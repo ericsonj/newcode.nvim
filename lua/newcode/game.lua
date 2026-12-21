@@ -47,7 +47,7 @@ function M.level(saved, skill)
 end
 
 ---The exercises of a page: the code you write, and the question.
----@return table[] { id, skill, level, page, turn? }
+---@return table[] { id, skill, level, page, card?, turn? }
 local function exercises(S, page)
   local list, step = {}, page.step
   -- Without checks nothing can say if the code is right, so it is not measured.
@@ -56,6 +56,7 @@ local function exercises(S, page)
       id = "turn:" .. step.id,
       skill = M.code_skill(step.code[1].file),
       level = step.your_turn.level or level.NORMAL,
+      card = step.your_turn.card,
       page = page,
       turn = true,
     }
@@ -66,6 +67,7 @@ local function exercises(S, page)
       id = step and "question:" .. step.id or "final",
       skill = M.question_skill(S.root, question),
       level = question.level or level.NORMAL,
+      card = question.card,
       page = page,
     }
   end
@@ -110,26 +112,111 @@ local function put(S, exercise, result)
   keep(S, profile.put(result))
 end
 
-function M.open(S)
-  if S.game then
-    keep(S, profile.load())
-    S.profile_before = S.profile
+---A card opens with your own code, or with at least half of the ideas. Nobody has to
+---measure it: an answer that you compared yourself opens it too.
+local function solved(S, exercise)
+  if exercise.turn then
+    local turn = S.record.turns[exercise.page.step.id]
+    return turn ~= nil and turn.passed == true and turn.written_by ~= "ai"
   end
+  local entry = talk.answer(S, exercise.page)
+  if not entry or S.waiting[entry] then
+    return false
+  end
+  local found = math.max(entry.best_found or 0, #(entry.ideas_found or {}))
+  return found * 2 >= #talk.question(S, exercise.page).ideas
 end
 
----Something on this page changed: save what is solved now.
-function M.sync(S, page)
+---The cards of the story, in order. `number` is the step, or nil for the final question.
+function M.cards(S)
+  local list = {}
+  for i, page in ipairs(S.game and S.pages or {}) do
+    for _, exercise in ipairs(exercises(S, page)) do
+      local card = exercise.card
+      if card then
+        list[#list + 1] = {
+          id = exercise.id,
+          page = i,
+          number = page.step and i - 1 or nil,
+          label = (M.label(exercise.skill):gsub("^Code · ", "")),
+          skill = exercise.skill,
+          title = card.title,
+          text = card.text,
+          gold = card.gold == true,
+          review = card.review,
+          open = (S.record.cards or {})[exercise.id] ~= nil,
+        }
+      end
+    end
+  end
+  return list
+end
+
+---Open the cards of solved exercises. An open card stays open.
+---@return table? gold the gold card, if it opened now
+local function open_cards(S, page)
+  local ids, gold = {}, nil
+  for _, exercise in ipairs(exercises(S, page)) do
+    ids[exercise.id] = solved(S, exercise)
+  end
+  for _, card in ipairs(M.cards(S)) do
+    if ids[card.id] and not card.open then
+      local now = os.date("!%Y-%m-%dT%H:%M:%SZ")
+      S.record.cards = S.record.cards or {}
+      S.record.cards[card.id] = now
+      keep(
+        S,
+        profile.add_card({
+          key = key(S, card.id),
+          skill = card.skill,
+          title = card.title,
+          text = card.text,
+          gold = card.gold or nil,
+          review = card.review,
+          at = now,
+        })
+      )
+      gold = card.gold and card or gold
+    end
+  end
+  return gold
+end
+
+---Something on this page changed: save what is solved now, and open its card.
+---@param again boolean? only results that count already, after the rules changed
+---@return table? gold
+function M.sync(S, page, again)
   if not S.game then
     return
   end
   for _, exercise in ipairs(exercises(S, page)) do
     local result, wrong = measure(S, exercise)
-    if result then
+    local counts = not again
+      or vim.iter(S.profile and S.profile.results or {}):any(function(old)
+        return old.key == key(S, exercise.id)
+      end)
+    if result and counts then
       put(S, exercise, result)
     elseif wrong then
       keep(S, profile.drop(key(S, exercise.id)))
     end
   end
+  return open_cards(S, page)
+end
+
+---A story opens. What you solved before counts with the rules of today.
+---@return boolean changed cards opened, so the record must be saved
+function M.open(S)
+  if not S.game then
+    return false
+  end
+  keep(S, profile.load())
+  local before = #vim.tbl_keys(S.record.cards or {})
+  for _, page in ipairs(S.pages) do
+    M.sync(S, page, true)
+  end
+  S.profile_before = S.profile
+  return #vim.tbl_keys(S.record.cards or {}) > before
 end
 
 ---What an exercise changed in your rating, or nil.

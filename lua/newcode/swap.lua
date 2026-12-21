@@ -233,9 +233,16 @@ function M.apply(story, record)
       step.your_turn = nil
     end
   end
+  -- The card of a turn goes with the developer to the new place.
+  local card
+  for _, id in ipairs(swap.from) do
+    local before = steps[id] and steps[id].turn_before
+    card = card or (before and before.your_turn.card)
+  end
   for _, item in ipairs(swap.turns) do
     local step = steps[item.to]
     if step and type(item.turn) == "table" and type(item.code) == "table" then
+      item.turn.card = item.turn.card or card
       step.code_before = step.code
       step.your_turn = item.turn
       step.code = vim.list_extend({ item.code }, step.code)

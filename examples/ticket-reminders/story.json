@@ -61,6 +61,19 @@
               { "code": "??", "means": "the right side, when the left one is null" },
               { "code": "self::NAME", "means": "a constant of this class" }
             ],
+            "card": {
+              "title": "Dates that never change",
+              "text": "`modify()` on a `DateTimeImmutable` gives a new date, and the old one stays. With the older `DateTime`, it changes the object itself. Many bugs come from a date that changed somewhere else.",
+              "review": {
+                "ask": "`$now` is a DateTimeImmutable. What does `$now->modify('-3 days')` do to `$now`?",
+                "answers": [
+                  "Nothing",
+                  "It moves 3 days back",
+                  "It throws an error"
+                ],
+                "right": 1
+              }
+            },
             "goal": "Return true when the ticket is open and `WAIT_DAYS` have passed since the last contact. The last contact is `updatedAt` or `remindedAt`, whichever is later.",
             "stub": "        throw new \\LogicException('newcode: your turn');",
             "hints": [
@@ -101,6 +114,20 @@
           "question": {
             "kind": "technical",
             "level": 2,
+            "card": {
+              "title": "Exactly once is very hard",
+              "text": "When the network can fail, two systems cannot be sure that something happened exactly once. So many systems choose \"at least once\", and make the second time harmless.",
+              "gold": true,
+              "review": {
+                "ask": "A message can arrive twice. What do good systems do?",
+                "answers": [
+                  "Make the second time harmless",
+                  "Send it slower",
+                  "Never send it again"
+                ],
+                "right": 1
+              }
+            },
             "ask": "The mail is sent, and then the database fails. What happens in the next run, and why is the other order worse?",
             "ideas": [
               { "id": "twice", "text": "The agent gets the same mail again." },
@@ -122,6 +149,19 @@
   "final_question": {
     "kind": "business",
     "level": 3,
+    "card": {
+      "title": "Alarm fatigue",
+      "text": "When people get too many alerts, they stop reading all of them, also the important ones. Hospitals call this alarm fatigue. A good reminder system also knows when to be silent.",
+      "review": {
+        "ask": "What is alarm fatigue?",
+        "answers": [
+          "People ignore alerts, because there are too many",
+          "An alarm without battery",
+          "An alert that comes too late"
+        ],
+        "right": 1
+      }
+    },
     "ask": "An open ticket has no news for 7 days, and the job runs every morning. What does the agent get?",
     "ideas": [
       { "id": "first", "text": "A mail after 3 days.", "step": "decide" },

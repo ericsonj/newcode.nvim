@@ -5,6 +5,7 @@ local config = require("newcode.config")
 local game = require("newcode.game")
 local git = require("newcode.git")
 local agent = require("newcode.agent")
+local cards = require("newcode.cards")
 local help = require("newcode.help")
 local input = require("newcode.input")
 local map_mod = require("newcode.map")
@@ -34,6 +35,7 @@ local links = {
   NewcodeWarn = "DiagnosticWarn",
   NewcodeCurrent = "DiagnosticWarn",
   NewcodeFail = "DiagnosticError",
+  NewcodeGold = "DiagnosticWarn",
   NewcodeYou = "Statement",
   NewcodeAdd = "DiffAdd",
   NewcodeDelete = "DiffDelete",
@@ -366,6 +368,49 @@ local function checks_of(step)
   return S.runs[step.id]
 end
 
+---The gold card is rare, so it gets a moment: in the middle of the screen, once. All
+---the others only appear in the story, or the reward becomes noise.
+local function celebrate(gold)
+  if not gold or not valid() or vim.fn.mode() ~= "n" then
+    return -- never take the cursor away while you write
+  end
+  local width = math.min(64, vim.o.columns - 4)
+  local buf = vim.api.nvim_create_buf(false, true)
+  local box = cards.box(gold, width)
+  box[#box + 1] = { { "" } }
+  box[#box + 1] = { { "  <cr> go on", "NewcodeMuted" } }
+  for row, parts in ipairs(box) do
+    local line, marks = "", {}
+    for _, part in ipairs(parts) do
+      local text = part[1]:gsub("`", "")
+      marks[#marks + 1] = { #line, #line + #text, part[2] }
+      line = line .. text
+    end
+    vim.api.nvim_buf_set_lines(buf, row - 1, row == 1 and -1 or row - 1, false, { line })
+    for _, mark in ipairs(marks) do
+      if mark[3] then
+        vim.api.nvim_buf_set_extmark(buf, ns_panel, row - 1, mark[1], { end_col = mark[2], hl_group = mark[3] })
+      end
+    end
+  end
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "newcode-card"
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    style = "minimal",
+    width = width,
+    height = #box,
+    col = math.floor((vim.o.columns - width) / 2),
+    row = math.floor((vim.o.lines - #box) / 2),
+    border = "none",
+  })
+  vim.wo[win].wrap = false
+  for _, lhs in ipairs({ "<cr>", "q", "<Esc>" }) do
+    vim.keymap.set("n", lhs, "<cmd>close<cr>", { buffer = buf, nowait = true, desc = "Go on" })
+  end
+end
+
 ---Run the checks of a step, then call after(ok).
 local function run_checks(step, after)
   local session = S
@@ -409,9 +454,13 @@ local function run_checks(step, after)
     else
       record_mod.set_turn(S.record, step, failing, is_try)
     end
-    game.sync(S, { kind = "step", step = step })
+    local gold = game.sync(S, { kind = "step", step = step })
+    if run.state == "pass" and S.pages[S.index].step == step then
+      S.reveal = "turn" -- the result and the card can be below the visible part
+    end
     save()
     render()
+    celebrate(gold)
     if after then
       after(run.state == "pass")
     end
@@ -711,10 +760,11 @@ local function updater()
   local session = S
   local page = S.pages[S.index]
   return function()
-    game.sync(session, page)
+    local gold = game.sync(session, page)
     record_mod.save(session.record_path, session.record)
     if S == session and valid() then
       render()
+      celebrate(gold)
     end
   end
 end
@@ -914,7 +964,7 @@ local acts = {
     approve(true)
   end,
   note = function()
-    local entry, update = S.record.final_question, updater()
+    local entry, update = talk.answer(S, S.pages[S.index]), updater()
     input.open(S, {
       title = "Why is the AI wrong?",
       text = entry.ai_is_wrong,
@@ -1022,8 +1072,10 @@ local function select()
   elseif target.idea then
     talk.toggle(target.entry, target.idea)
     local line = vim.api.nvim_win_get_cursor(0)
+    local gold = game.sync(S, S.pages[S.index])
     save()
     render()
+    celebrate(gold)
     vim.api.nvim_win_set_cursor(0, line)
   elseif target.retry then
     talk.retry(S, S.pages[S.index], target.retry, updater())
@@ -1251,6 +1303,9 @@ function M.open(session)
       local open = S.record.status == "open" and not S.record.mode
       return config.options.offer_fast and open and turns + questions > 0
     end,
+    cards = function()
+      return game.cards(S)
+    end,
     versions = versions,
     -- A test is usually the same kind of file, so a rule that fits the code is a
     -- good sign that the project can run tests.
@@ -1274,8 +1329,10 @@ function M.open(session)
     targets = {},
     places = places,
   })
-  game.open(S)
   build_pages()
+  if game.open(S) then
+    save()
+  end
 
   -- Start with the global view. Later, continue at the first open step, or at
   -- the end when every step is read.

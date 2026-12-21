@@ -63,6 +63,26 @@ local function level(errors, owner, at)
   end
 end
 
+---A discovery card, with the question that asks for it again some days later.
+local function card(errors, owner, at)
+  local value = field(errors, owner, "card", "table", at, true)
+  if not value then
+    return
+  end
+  field(errors, value, "title", "string", at .. "card.")
+  field(errors, value, "text", "string", at .. "card.")
+  field(errors, value, "gold", "boolean", at .. "card.", true)
+  local review = field(errors, value, "review", "table", at .. "card.")
+  if review then
+    field(errors, review, "ask", "string", at .. "card.review.")
+    local answers = field(errors, review, "answers", "list", at .. "card.review.")
+    strings(errors, answers, at .. "card.review.answers")
+    if answers and (#answers ~= 3 or not vim.list_contains({ 1, 2, 3 }, review.right)) then
+      errors[#errors + 1] = at .. "card.review needs 3 answers, and right must be 1, 2 or 3"
+    end
+  end
+end
+
 ---A question with the ideas that a good answer contains.
 local function question(errors, owner, key, path)
   local value = field(errors, owner, key, "table", path, true)
@@ -72,6 +92,7 @@ local function question(errors, owner, key, path)
   local at, seen = path .. key .. ".", {}
   field(errors, value, "ask", "string", at)
   level(errors, value, at)
+  card(errors, value, at)
   if value.kind ~= nil and value.kind ~= "technical" and value.kind ~= "business" then
     errors[#errors + 1] = at .. 'kind must be "technical" or "business"'
   end
@@ -107,6 +128,7 @@ local function step_fields(errors, step, at)
     local path = at .. "your_turn."
     field(errors, turn, "goal", "string", path)
     level(errors, turn, path)
+    card(errors, turn, path)
     each(errors, field(errors, turn, "syntax", "list", path, true), path .. "syntax", function(note, note_at)
       field(errors, note, "code", "string", note_at)
       field(errors, note, "means", "string", note_at)

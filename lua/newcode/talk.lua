@@ -43,6 +43,11 @@ function M.reply(S, page, text, update)
     entry.first_found = old.first_found or #old.ideas_found
     entry.best_found = old.best_found or #old.ideas_found
   end
+  if old then
+    -- Every try stays in the record. If the AI understood one badly, you can see it.
+    local last = { answer = old.answer, ideas_found = old.ideas_found, feedback = old.feedback }
+    entry.earlier = vim.list_extend(vim.deepcopy(old.earlier or {}), { last })
+  end
   if page.kind == "final" then
     S.record.final_question = entry
   else

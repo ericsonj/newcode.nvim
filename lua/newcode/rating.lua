@@ -50,9 +50,10 @@ function M.score_turn(turn, level)
   return hints == 1 and 0.9 or 1
 end
 
----Score of an answer. The first one counts complete, what you improve later counts half.
+---Score of an answer. The first one counts complete, and what you improve later counts
+---three quarters. So a right first answer gives most, and not giving up gives a lot.
 function M.score_question(first, best, total)
-  return (first + (best - first) / 2) / total
+  return (first + (best - first) * 0.75) / total
 end
 
 ---The ratings, from all the results in order. Nothing else is saved, so a result can

@@ -25,7 +25,17 @@ local function known(value)
     )
 end
 
----@return table? profile { version, results, known? }
+local function cards(value)
+  return value == nil
+    or (
+      vim.islist(value)
+      and vim.iter(value):all(function(card)
+        return type(card) == "table" and type(card.key) == "string" and type(card.title) == "string"
+      end)
+    )
+end
+
+---@return table? profile { version, results, known?, cards? }
 ---@return string? error
 function M.load()
   local handle = io.open(M.file(), "rb")
@@ -40,6 +50,7 @@ function M.load()
     and type(data.results) == "table"
     and vim.iter(data.results):all(valid)
     and known(data.known)
+    and cards(data.cards)
   if not fine then
     return nil, "your rating is not saved, because this file is damaged: " .. M.file()
   end
@@ -79,6 +90,22 @@ function M.put(result)
     end
   end
   table.insert(profile.results, result)
+  return save(profile)
+end
+
+---Put an open card in the collection, once. It stays there after the story is gone.
+function M.add_card(card)
+  local profile, err = M.load()
+  if not profile then
+    return nil, err
+  end
+  profile.cards = profile.cards or {}
+  for _, old in ipairs(profile.cards) do
+    if old.key == card.key then
+      return profile
+    end
+  end
+  table.insert(profile.cards, card)
   return save(profile)
 end
 

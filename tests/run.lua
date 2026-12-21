@@ -388,9 +388,15 @@ local function write_turn(code, body)
   end)
 end
 local function wait_for(panel, part)
+  -- An error in a callback leaves the panel as it was. Stop at once and show the
+  -- error, instead of waiting the whole time for a text that never comes.
+  vim.v.errmsg = ""
   vim.wait(8000, function()
-    return text(panel):find(part, 1, true) ~= nil
+    return text(panel):find(part, 1, true) ~= nil or vim.v.errmsg:find("callback", 1, true) ~= nil
   end, 20)
+  if vim.v.errmsg:find("callback", 1, true) and not text(panel):find(part, 1, true) then
+    error(vim.v.errmsg, 2)
+  end
   has(text(panel), part)
 end
 local function saved_record(dir)
@@ -1239,7 +1245,7 @@ test("rating: the numbers of the plan", function()
   local function change(score, skipped)
     return round(rating.change(1000, { level = 2, score = score, skipped = skipped }, 0))
   end
-  eq({ 16, 11, -2, -4 }, { change(1), change(rating.score_question(2, 3, 3)), change(0), change(0, true) })
+  eq({ 16, 13, -2, -4 }, { change(1), change(rating.score_question(2, 3, 3)), change(0), change(0, true) })
   -- The same exercise gives less to somebody who is already strong.
   eq(true, rating.change(1400, { level = 2, score = 1 }, 0) < 4)
   eq(8, round(rating.change(1000, { level = 2, score = 1 }, 10)))
@@ -1332,11 +1338,13 @@ test("game: a better answer wins points back, a worse one takes nothing", functi
   has(text(panel), "Technical  1000  no change")
   answer({ "ten", "own-map" })
   has(text(panel), "✓ Solved")
-  has(text(panel), "Technical  1008  ▲ +8")
+  has(text(panel), "Technical  1012  ▲ +12")
   answer({})
-  has(text(panel), "Technical  1008  ▲ +8")
+  has(text(panel), "Technical  1012  ▲ +12")
   local entry = saved_record(dir).questions[1]
   eq({ 1, 2, 3 }, { entry.first_found, entry.best_found, entry.tries })
+  -- Every try is in the record.
+  eq({ 2, { "ten" }, "Feedback 2" }, { #entry.earlier, entry.earlier[1].ideas_found, entry.earlier[2].feedback })
   vim.cmd("Newcode")
   config.setup({ agent = false })
 end)
@@ -1531,6 +1539,227 @@ test("level: the AI sees levels, asks once, and cannot give you the wrong size",
   has(out, "Advice: no question is about the business")
   has(out, 'Advice: The question of "Check before the password" has no level.')
   has(out, 'The turn of "Decide who is blocked" has 4 lines. At level 1 the limit is 3')
+end)
+
+-- Discovery cards ---------------------------------------------------------------------
+
+local cards = require("newcode.cards")
+
+test("rating: not giving up gives points, also when the first answer had nothing", function()
+  local function change(first, best, total)
+    return round(rating.change(1000, { level = 2, score = rating.score_question(first, best, total) }, 0))
+  end
+  eq({ 16, 8, true }, { change(2, 2, 2), change(0, 2, 2), change(1, 2, 2) > change(0, 2, 2) })
+end)
+test("cards: the next one is the first that is closed, in the order of the story", function()
+  local a, b, c = { id = "a", open = true }, { id = "b", open = false }, { id = "c", open = false }
+  eq({ "b", "c" }, { cards.next_closed({ a, b, c }).id, cards.next_closed({ a, c, b }).id })
+  eq(nil, cards.next_closed({ a, { open = true } }))
+  eq(nil, cards.next_closed({}))
+end)
+test("cards: a closed gold card looks like every other closed card", function()
+  eq({ "□", "□", "■", "★" }, {
+    cards.symbol({ open = false }),
+    cards.symbol({ open = false, gold = true }),
+    cards.symbol({ open = true }),
+    cards.symbol({ open = true, gold = true }),
+  })
+  eq(
+    { open = 1, total = 3, gold = false },
+    cards.summary({ { open = true }, { open = false, gold = true }, { open = false } })
+  )
+end)
+test("cards: the box has straight borders, and code stays in one piece", function()
+  local card =
+    { label = "Lua", title = "A title", text = ("word "):rep(9) .. "`code with many spaces` ñandú 日本 end" }
+  for _, width in ipairs({ 30, 51 }) do
+    for _, parts in ipairs(cards.box(card, width)) do
+      local line = table.concat(vim.tbl_map(function(part)
+        return (part[1]:gsub("`", ""))
+      end, parts))
+      eq(width, vim.fn.strdisplaywidth(line))
+    end
+  end
+  eq({ "aa", "`b c`", "d" }, cards.wrap("aa `b c` d", 4))
+end)
+test("cards: a card opens when you solve, says what is next, and goes to the collection", function()
+  fresh_profile()
+  local dir = demo()
+  local panel, code = session(dir)
+  has(text(panel), "3 closed cards □, and 1 of them is gold")
+  local function line_of(part)
+    for _, line in ipairs(vim.split(text(panel), "\n")) do
+      if line:find(part, 1, true) then
+        return line
+      end
+    end
+  end
+  for _, part in ipairs({ "4  Decide who", "5  Check before", "○ Final question" }) do
+    has(line_of(part), "□")
+  end
+  -- Nothing on any page says which closed card is gold, or what is inside.
+  for _ = 1, 8 do
+    for _, secret in ipairs({ "★", "Slow on purpose", "fixed minute", "Gold card" }) do
+      assert(not text(panel):find(secret, 1, true), secret)
+    end
+    press("]n")
+  end
+  press("[n[n[n[n")
+  has(text(panel), "Step 4 of 6")
+  write_turn(code, no_window)
+  wait_for(panel, "✗ 5 old failures: allowed")
+  assert(not text(panel):find("■", 1, true))
+  write_turn(code, solution)
+  wait_for(panel, "■ Card · TypeScript")
+  has(text(panel), "The trick with a fixed minute")
+  has(text(panel), "Next  Step 5 has a closed card □")
+  has(line_of("4  Decide who"), "■")
+  local saved = profile.load().cards
+  eq(
+    { 1, "The trick with a fixed minute", "code/typescript", 2 },
+    { #saved, saved[1].title, saved[1].skill, saved[1].review.right }
+  )
+
+  -- An open card stays open and counts once, also after the code breaks again.
+  write_turn(code, no_window)
+  wait_for(panel, "✗ 5 old failures: allowed")
+  has(line_of("4  Decide who"), "■")
+  write_turn(code, solution)
+  wait_for(panel, "■ Card")
+  eq(1, #profile.load().cards)
+  choose(panel, "○ Approve")
+  has(text(panel), "Cards           1 of 3 open, the gold one is closed")
+  vim.cmd("Newcode")
+end)
+test("cards: the card is visible when it opens, also in a small window", function()
+  fresh_profile()
+  local panel, code = session(demo())
+  press("]n]n]n]n")
+  vim.o.lines = 24
+  write_turn(code, solution)
+  wait_for(panel, "■ Card")
+  local first, last = unpack(vim.api.nvim_win_call(panel, function()
+    return { vim.fn.line("w0"), vim.fn.line("w$") }
+  end))
+  local shown = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(panel), first - 1, last, false), "\n")
+  has(shown, "✓ Solved")
+  has(shown, "this trick does not")
+  has(shown, "Next  Step 5 has a closed card")
+  vim.o.lines = 40
+  vim.cmd("Newcode")
+end)
+test("cards: the AI wrote it, so the card stays closed until you write it", function()
+  fresh_profile()
+  local dir = demo()
+  local panel, code = session(dir)
+  press("]n]n]n]n")
+  write_turn(code, no_window)
+  wait_for(panel, "✗ 5 old failures: allowed")
+  press("<Space>vh<Space>vh<Space>vh")
+  press("<Esc>")
+  press("<Space>vh")
+  vim.api.nvim_win_call(code, function()
+    vim.cmd("silent write")
+  end)
+  wait_for(panel, "All checks pass")
+  assert(not text(panel):find("■", 1, true))
+  eq(nil, profile.load().cards)
+  vim.cmd("Newcode")
+end)
+test("cards: the gold card gets its moment, once, and half of the ideas is enough", function()
+  fresh_profile()
+  local dir = demo()
+  local story, path = load(dir)
+  story.chapters[1].steps[5].question.card.gold, story.final_question.card.gold = true, nil
+  write(path, vim.json.encode(story))
+  fake_claude(judged({ "ten" }, "Half."))
+  local panel = session(dir)
+  press("]n]n]n]n]n<Space>vr")
+  type_and_send("ten")
+  wait_for(panel, "★ Gold card · Technical")
+  eq("newcode-card", vim.bo.filetype)
+  has(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"), "429 is younger than you think")
+  press("<CR>")
+  assert(vim.bo.filetype ~= "newcode-card")
+  fake_claude(judged({ "ten", "own-map" }, "All."))
+  press("<Space>vr")
+  type_and_send("ten, each one alone")
+  wait_for(panel, "All.")
+  assert(vim.bo.filetype ~= "newcode-card", "the moment came twice")
+  vim.cmd("Newcode")
+  config.setup({ agent = false })
+end)
+test("cards: an answer that you compare yourself opens its card too", function()
+  fresh_profile()
+  local dir = demo()
+  local panel = session(dir)
+  press("]n]n]n]n]n<Space>vr")
+  type_and_send("10")
+  assert(not text(panel):find("■", 1, true))
+  choose(panel, "10 tries.")
+  has(text(panel), "■ Card · Technical")
+  eq({ {}, 1 }, { profile.load().results, #profile.load().cards })
+  vim.cmd("Newcode")
+end)
+test("cards: the swap takes the card with you, and without the game there are none", function()
+  fresh_profile()
+  prepared()
+  local dir = demo()
+  local panel, code = session(dir)
+  press("]n]n]n")
+  vim.api.nvim_win_set_cursor(code, { 6, 4 })
+  notes = {}
+  press("Vj<Space>vx")
+  vim.wait(9000, function()
+    return #notes > 0
+  end, 20)
+  has(text(panel):match("[^\n]*3  Remember each failure[^\n]*"), "□")
+  assert(not text(panel):match("[^\n]*4  Decide who is blocked[^\n]*"):find("□", 1, true))
+  vim.cmd("Newcode")
+  config.setup({ agent = false, game = false })
+  panel = session(demo())
+  assert(not text(panel):find("□", 1, true))
+  vim.cmd("Newcode")
+  config.setup({ agent = false })
+end)
+test("cards: opening a story again counts old answers with the rules of today", function()
+  fresh_profile()
+  local dir = demo()
+  fake_claude(judged({ "ten", "own-map" }, "Good."))
+  local panel = session(dir)
+  press("]n]n]n]n]n<Space>vr")
+  type_and_send("10, each server counts alone")
+  wait_for(panel, "Good.")
+  vim.cmd("Newcode")
+  -- As an older version saved it: a low score, and no card.
+  local file = dir .. "/.newcode/login-rate-limit/record.json"
+  local old = saved_record(dir)
+  old.cards, old.questions[1].first_found = nil, 0
+  write(file, vim.json.encode(old))
+  fresh_profile()
+  profile.put({ key = dir .. "#login-rate-limit#question:check-first", skill = "technical", level = 2, score = 0.5 })
+  session(dir)
+  eq({ 0.75, 1 }, { profile.load().results[1].score, #profile.load().cards })
+  eq(true, saved_record(dir).cards["question:check-first"] ~= nil)
+  vim.cmd("Newcode")
+  config.setup({ agent = false })
+end)
+test("cards: the AI must give every exercise a card, and exactly one gold one", function()
+  local good = { title = "T", text = "short" }
+  local gold = { title = "T", text = ("word "):rep(41), gold = true }
+  eq({ {}, "Advice: this story has no cards." }, { cards.problems({ { name = "A" } }) })
+  eq(
+    {},
+    (cards.problems({ { name = "A", card = good }, { name = "B", card = { title = "T", text = "x", gold = true } } }))
+  )
+  local text_now =
+    table.concat(cards.problems({ { name = "A", card = gold }, { name = "B", card = gold }, { name = "C" } }), "\n")
+  has(text_now, "The card of A has 41 words. The limit is 40")
+  has(text_now, "C has no card")
+  has(text_now, "2 cards are gold. It must be exactly one")
+  local story = load(demo())
+  story.final_question.card.review.answers[3] = nil
+  has(table.concat(story_mod.validate(story), "\n"), "final_question.card.review needs 3 answers")
 end)
 
 -- Learn or fast ----------------------------------------------------------------------

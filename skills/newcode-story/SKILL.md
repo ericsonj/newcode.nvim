@@ -132,6 +132,17 @@ Boxes are the parts that changed, plus the unchanged parts they need (without `s
 - At level 1 and 2 add `syntax`: 2 to 5 notes about the language that the exercise needs, compared with a language the developer knows. They are free help, and never the answer.
 - Say the true level. If you call a hard exercise easy, the developer fails, and the level goes down for no reason.
 
+### Cards
+
+Each exercise has a `card`: the reward that opens when the developer solves it. `check` wants one for each exercise, and exactly one with `gold: true`.
+
+- It gives **extra** knowledge: why the language works like this, a famous bug with the same cause, where an idea comes from. At most 40 words.
+- Never put a risk or a main idea of the change in a card. If the developer needs it, it belongs in `text` or `watch_out`.
+- It must be true. If you are not sure about a name, a date or a number, leave it out or check it. Say when something is only a story.
+- It must fit the exercise, so it feels like an answer to it. Something that is the same in every project is boring.
+- `gold` is the one that surprises most. Put it in a different exercise each time, also in the hard ones.
+- `review` asks for the idea, not for a date or a name. The two wrong answers must look possible.
+
 ### Technical and business questions
 
 - `kind: "technical"` asks about the code: what happens, what if, what does it cost.

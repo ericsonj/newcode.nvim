@@ -59,6 +59,19 @@
           "code": [{ "file": "src/auth/rate-limit.ts", "from": "export function isBlocked(key: string): boolean {", "to": "}" }],
           "your_turn": {
             "level": 2,
+            "card": {
+              "title": "The trick with a fixed minute",
+              "text": "With a fixed window, the count goes to 0 at every full minute. So an attacker can try 5 times at 10:00:59, and 5 more at 10:01:00. Your list of times slides, so this trick does not work.",
+              "review": {
+                "ask": "The count goes to 0 at every full minute, and the limit is 5. How many tries fit in 2 seconds?",
+                "answers": [
+                  "5",
+                  "10",
+                  "As many as you want"
+                ],
+                "right": 2
+              }
+            },
             "goal": "Return true when the key has `loginLimit.max` failures or more inside the last `loginLimit.windowMs`.",
             "stub": "  throw new Error(\"newcode: your turn\")",
             "hints": [
@@ -98,6 +111,19 @@
           "question": {
             "kind": "technical",
             "level": 2,
+            "card": {
+              "title": "429 is younger than you think",
+              "text": "The status 429, Too Many Requests, came to HTTP only in 2012. A polite server also sends the header `Retry-After`, so the client knows how long to wait.",
+              "review": {
+                "ask": "What does the header `Retry-After` say?",
+                "answers": [
+                  "How long to wait",
+                  "How many tries are left",
+                  "Who is blocked"
+                ],
+                "right": 1
+              }
+            },
             "ask": "We run two servers behind a load balancer. How many wrong passwords can one attacker try on one account per minute, and why?",
             "ideas": [
               { "id": "ten", "text": "10 tries." },
@@ -119,6 +145,20 @@
   "final_question": {
     "kind": "business",
     "level": 3,
+    "card": {
+      "title": "Slow on purpose",
+      "text": "Most code should be fast. A password check should be slow. A tenth of a second is nothing for you, but it makes guessing millions of passwords very expensive.",
+      "gold": true,
+      "review": {
+        "ask": "Why is a password check slow on purpose?",
+        "answers": [
+          "To make guessing expensive",
+          "To use less memory",
+          "Because of the network"
+        ],
+        "right": 1
+      }
+    },
     "ask": "What happens now after 5 wrong passwords in a minute?",
     "ideas": [
       { "id": "answer-429", "text": "The next try gets a 429 answer.", "step": "check-first" },

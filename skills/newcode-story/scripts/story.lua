@@ -17,6 +17,7 @@ end
 vim.opt.runtimepath:prepend(plugin)
 
 local anchor = require("newcode.anchor")
+local cards = require("newcode.cards")
 local check = require("newcode.check")
 local config = require("newcode.config")
 local game = require("newcode.game")
@@ -195,7 +196,7 @@ end
 ---the developer does not see it as a problem.
 local function wrong_size(story, root)
   local saved = levels()
-  local problems, business, questions, advice = {}, 0, 0, {}
+  local problems, business, questions, advice, with_card = {}, 0, 0, {}, {}
   local function fit(exercise, skill)
     if not exercise.level then
       advice[#advice + 1] = ("Advice: %s has no level."):format(exercise.name)
@@ -206,6 +207,7 @@ local function wrong_size(story, root)
     questions = questions + 1
     business = business + (value.kind == "business" and 1 or 0)
     local exercise = { name = name, level = value.level, ask = value.ask, ideas = #value.ideas }
+    with_card[#with_card + 1] = { name = name, card = value.card }
     fit(exercise, game.question_skill(root, value))
   end
   for _, step in ipairs(story_mod.steps(story)) do
@@ -213,6 +215,7 @@ local function wrong_size(story, root)
     if turn then
       local exercise = { name = ("The turn of %q"):format(step.title), level = turn.level, solution = turn.solution }
       fit(exercise, game.code_skill(step.code[1].file))
+      with_card[#with_card + 1] = { name = exercise.name, card = turn.card }
     end
     if step.question then
       question(step.question, ("The question of %q"):format(step.title))
@@ -220,6 +223,11 @@ local function wrong_size(story, root)
   end
   if story.final_question then
     question(story.final_question, "The final question")
+  end
+  if options.game then
+    local wrong, text = cards.problems(with_card)
+    vim.list_extend(problems, wrong)
+    advice[#advice + 1] = text
   end
   if questions > 0 and business == 0 then
     advice[#advice + 1] = "Advice: no question is about the business (kind: business)."

@@ -1,4 +1,5 @@
 -- Text of the story panel. Pure: it builds lines, the view shows them.
+local cards = require("newcode.cards")
 local help = require("newcode.help")
 local mode = require("newcode.mode")
 local record_mod = require("newcode.record")
@@ -55,6 +56,26 @@ function Page:heading(text)
   self:add({ { text, "NewcodeHeading" } })
 end
 
+---The symbols of the cards of a page, at the right side of its line.
+local function with_cards(page, state, index, parts)
+  local symbols, gold = {}, false
+  for _, card in ipairs(state.cards()) do
+    if card.page == index then
+      symbols[#symbols + 1], gold = cards.symbol(card), gold or (card.open and card.gold)
+    end
+  end
+  if #symbols > 0 then
+    local used = 0
+    for _, part in ipairs(parts) do
+      used = used + vim.fn.strdisplaywidth((part[1]:gsub("`", "")))
+    end
+    local text = table.concat(symbols, " ")
+    local space = (" "):rep(math.max(2, page.width - used - vim.fn.strdisplaywidth(text) - 1))
+    parts[#parts + 1] = { space .. text, gold and "NewcodeGold" or "NewcodeHeading" }
+  end
+  return parts
+end
+
 ---A line that does something when you press <cr> on it.
 local function action(page, text, target)
   page:add({ { "→ ", "NewcodeKey" }, { text, "NewcodeStrong", raw = true } }, target)
@@ -86,13 +107,16 @@ local function step_list(page, state)
         local look = record_mod.look(state.record, step)
         local icon = icons[look] or icons.todo
         local owner = record_mod.owner(state.record, step)
-        page:add({
-          { current and "▶ " or "  ", "NewcodeCurrent" },
-          { icon[1] .. " ", icon[2] },
-          { ("%d  %s"):format(number, step.title), current and "NewcodeCurrent" or nil },
-          { owner and "  " .. owner or "", "NewcodeYou" },
-          { look == "skipped" and "  skipped" or "", "NewcodeWarn" },
-        }, { step = step })
+        page:add(
+          with_cards(page, state, number + 1, {
+            { current and "▶ " or "  ", "NewcodeCurrent" },
+            { icon[1] .. " ", icon[2] },
+            { ("%d  %s"):format(number, step.title), current and "NewcodeCurrent" or nil },
+            { owner and "  " .. owner or "", "NewcodeYou" },
+            { look == "skipped" and "  skipped" or "", "NewcodeWarn" },
+          }),
+          { step = step }
+        )
         if current then
           page.cursor = #page.lines
         end
@@ -121,13 +145,34 @@ local function ending(page, state)
     end
     if title then
       local current, icon = i == state.index, icons[done and "understood" or "todo"]
-      page:add({
-        { current and "▶ " or "  ", "NewcodeCurrent" },
-        { icon[1] .. " ", icon[2] },
-        { title, current and "NewcodeCurrent" or nil },
-      }, { page = i })
+      page:add(
+        with_cards(page, state, i, {
+          { current and "▶ " or "  ", "NewcodeCurrent" },
+          { icon[1] .. " ", icon[2] },
+          { title, current and "NewcodeCurrent" or nil },
+        }),
+        { page = i }
+      )
       if current then
         page.cursor = #page.lines
+      end
+    end
+  end
+end
+
+---The card of an exercise, when it is open, and where the next closed one is.
+local function card_of(page, state, id)
+  local list = state.cards()
+  for _, card in ipairs(list) do
+    if card.id == id and card.open then
+      page:blank()
+      for _, parts in ipairs(cards.box(card, page.width - 1)) do
+        page:add(parts)
+      end
+      local following = cards.next_closed(list)
+      if following then
+        local where = following.number and ("Step %d"):format(following.number) or "The final question"
+        page:add({ { "Next  ", "NewcodeKey" }, { where .. " has a closed card □" } }, { page = following.page })
       end
     end
   end
@@ -205,6 +250,14 @@ local function dialog(page, state, at)
     title,
     part == 1 and "NewcodeDone" or "NewcodeWarn"
   )
+  card_of(page, state, at.step and "question:" .. at.step.id or "final")
+  if at.step and entry.ai_is_wrong then
+    page:heading("Your note: the AI is wrong")
+    page:text(entry.ai_is_wrong)
+  elseif at.step and entry.compared_by == "ai" and part < 1 then
+    page:blank()
+    action(page, "The AI is wrong, add a note", { act = "note" })
+  end
 end
 
 ---Questions of the developer, with the answers of the AI.
@@ -324,6 +377,12 @@ local function approve_page(page, state)
     local value = entry and ("%d of %d ideas"):format(#(entry.ideas_found or {}), #final.ideas) or "not answered"
     row(page, "Final question", value, entry and "NewcodeDone" or "NewcodeWarn")
   end
+  local summary = cards.summary(state.cards())
+  if summary.total > 0 then
+    local gold = summary.gold and ", the gold one too" or summary.gold == false and ", the gold one is closed" or ""
+    local value = ("%d of %d open%s"):format(summary.open, summary.total, gold)
+    row(page, "Cards", value, summary.open == summary.total and "NewcodeDone" or nil)
+  end
   if #state.problems > 0 then
     row(page, "Not explained", ("%d, see :Newcode check"):format(#state.problems), "NewcodeFail")
   end
@@ -386,6 +445,13 @@ local function overview(page, state)
     page:blank()
   end
   reading(page, state)
+  local summary = cards.summary(state.cards())
+  local closed = summary.total - summary.open
+  if closed > 0 then
+    local text = ("%d closed card%s □"):format(closed, closed == 1 and "" or "s")
+    page:add({ { text .. (summary.gold == false and ", and 1 of them is gold" or ""), "NewcodeMuted" } })
+    page:blank()
+  end
   local view = state.story.overview
   page:add({ { "The global view", "NewcodeTitle" } })
   page:blank()
@@ -499,6 +565,7 @@ local function checks(page, state, step)
   elseif run.state == "pass" and keys.done then
     page:add({ { "All checks pass. Press " .. keys.done .. ".", "NewcodeDone", raw = true } })
     reward(page, state, "turn:" .. step.id, "✓ Solved", "NewcodeDone")
+    card_of(page, state, "turn:" .. step.id)
   end
   local turn = state.record.turns[step.id]
   if turn and turn.passed and turn.written_by ~= "ai" then
@@ -557,7 +624,9 @@ local function step_page(page, state, step)
         page:add({ { note.code, "NewcodeCode", raw = true }, { gap .. note.means, raw = true } })
       end
     end
+    page.turn = { #page.lines + 1 }
     checks(page, state, step)
+    page.turn[2] = #page.lines
     ladder(page, state, step)
   end
   local at = state.pages[state.index]
@@ -632,9 +701,9 @@ local function footer(page, state, at, width)
 end
 
 ---@return table page lines, marks, targets (by line number), cursor, first_action,
---- last_action, and the first and last line of the parts `reply`, `ask`, `compare`
+--- last_action, and the first and last line of the parts `turn`, `reply`, `ask`, `compare`
 function M.build(state, width)
-  local page = setmetatable({ lines = {}, marks = {}, targets = {}, cursor = 1 }, Page)
+  local page = setmetatable({ lines = {}, marks = {}, targets = {}, cursor = 1, width = width }, Page)
   local at = state.pages[state.index]
   page:add({ { state.story.title, "NewcodeHeading" } })
   page:add({ { position(state, at), "NewcodeMuted" }, M.finished(state) or { "" } })

@@ -17,6 +17,7 @@ Works today:
 - Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
 - Questions: the AI asks you, and you ask the AI. A missing idea is never revealed, only where to read again.
 - The final question, and approve: with a record of what you skipped. It can stage the files, or send the change back to the AI.
+- A card with extra knowledge opens when you solve an exercise. One card of each story is gold.
 - A rating that grows with the code you write and the questions you answer. A try always costs less than a skip.
 - A Claude Code skill writes the story, and checks it.
 - After your checks pass, compare your version with the AI version, and keep the one you prefer.
@@ -169,6 +170,16 @@ Each exercise of a story has a score: the code you write, and each answer. Your 
 - **You can win points back.** A better answer replaces the old one.
 
 You have one rating for code in each language, and one for technical questions. A solved exercise counts at once. What you skip counts only when you approve.
+
+### Discovery cards
+
+Each exercise has a closed card □. It opens when you solve the exercise, and shows something extra: a trick of the language, or a known mistake with the same cause. You keep your cards in your private profile.
+
+- One card in each story is gold ★. You only know that there is one, not where.
+- A card never has something you need to understand the change. Risks and main ideas are always open in the story.
+- If the AI wrote your part, its card stays closed. Open the step again with `<leader>vu` and write it.
+
+A complete answer gives points, also after many tries. A right first answer gives more.
 
 ### Levels
 

@@ -27,18 +27,27 @@ local function find_stories(root)
   return list
 end
 
----Title, status and folder of a story, for the list. It only reads.
----A broken story stays in the list, because opening it says what is wrong.
-local function describe(item)
-  local story_mod, record_mod = require("newcode.story"), require("newcode.record")
-  local story = story_mod.load(item.path)
-  local record = story and record_mod.load(vim.fs.joinpath(item.dir, "record.json"), story)
-  local status = "cannot be opened"
+---A story and its record, as a session shows them. It only reads.
+---@return table? story
+---@return table? record nil when the story or the record is broken
+local function read(item)
+  local story = require("newcode.story").load(item.path)
+  local record = story and require("newcode.record").load(vim.fs.joinpath(item.dir, "record.json"), story)
   if record then
     -- A swap changes which steps need checks, so it changes what is understood.
     require("newcode.swap").apply(story, record)
     require("newcode.mode").apply(story, record.mode)
-    status = record_mod.status(record, story_mod.steps(story))
+  end
+  return story, record
+end
+
+---Title, status and folder of a story, for the list. It only reads.
+---A broken story stays in the list, because opening it says what is wrong.
+local function describe(item)
+  local story, record = read(item)
+  local status = "cannot be opened"
+  if record then
+    status = require("newcode.record").status(record, require("newcode.story").steps(story))
   end
   -- An AI writes the title. A line break in it would break the list.
   local title = story and vim.trim((story.title:gsub("%c+", " "))) or ""
@@ -184,6 +193,31 @@ for _, action in ipairs({
     end
     view[action]()
   end
+end
+
+---Your skills, your cards, and what you did in this project. Also without a story.
+function M.progress()
+  local saved, err = nil, "The rating is off: game = false."
+  if require("newcode.config").options.game ~= false then
+    saved, err = require("newcode.profile").load()
+  end
+  -- Outside a repository there is no project, but your skills are still there.
+  local root = vim.fs.root(0, ".git") or vim.fs.root(vim.fn.getcwd(), ".git")
+  local stories = {}
+  for _, item in ipairs(root and find_stories(root) or {}) do
+    local story, record = read(item)
+    if record then
+      stories[#stories + 1] = { story = story, record = record }
+    end
+  end
+  local page = require("newcode.progress").build({
+    profile = saved,
+    error = err,
+    root = root,
+    stories = stories,
+    today = os.date("%Y-%m-%d"),
+  })
+  require("newcode.view").progress(page)
 end
 
 ---Compare the story with the change again and list the problems.

@@ -988,17 +988,22 @@ local acts = {
   end,
 }
 
----Output of the last run, in a float.
-local function show_output(step)
-  local run = S.runs[step.id]
-  if not run or not run.output then
-    return vim.notify("newcode: no output yet, save the file to run the checks")
-  end
+---Lines in the middle of the screen, closed with q. A page with a width gets a window
+---that fits it, other text gets most of the screen.
+---@param page table lines, marks?, width?
+local function float(page, title, filetype)
   local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(run.output, "\n", { plain = true }))
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, page.lines)
+  for _, mark in ipairs(page.marks or {}) do
+    vim.api.nvim_buf_set_extmark(buf, ns_panel, mark.row, mark.from, { end_col = mark.to, hl_group = mark.hl })
+  end
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = filetype or ""
   local width, height = math.floor(vim.o.columns * 0.8), math.floor(vim.o.lines * 0.7)
+  if page.width then
+    width, height = math.min(page.width + 2, vim.o.columns - 4), math.min(#page.lines, vim.o.lines - 6)
+  end
   vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     width = width,
@@ -1006,9 +1011,24 @@ local function show_output(step)
     col = math.floor((vim.o.columns - width) / 2),
     row = math.floor((vim.o.lines - height) / 2),
     border = "rounded",
-    title = " Output of the checks, q to close ",
+    title = title,
   })
   vim.keymap.set("n", "q", "<cmd>close<cr>", { buffer = buf, nowait = true })
+end
+
+---Output of the last run, in a float.
+local function show_output(step)
+  local run = S.runs[step.id]
+  if not run or not run.output then
+    return vim.notify("newcode: no output yet, save the file to run the checks")
+  end
+  float({ lines = vim.split(run.output, "\n", { plain = true }) }, " Output of the checks, q to close ")
+end
+
+---Your progress, also when no story is open.
+function M.progress(page)
+  highlights()
+  float(page, " Your progress, q to close ", "newcode-progress")
 end
 
 ---Check the story again. Returns the problems.
@@ -1069,6 +1089,11 @@ local function select()
     acts[target.act]()
   elseif target.page then
     go(target.page)
+  elseif target.review then
+    game.review(S, target.review)
+    S.reveal = "review"
+    save()
+    render()
   elseif target.idea then
     talk.toggle(target.entry, target.idea)
     local line = vim.api.nvim_win_get_cursor(0)

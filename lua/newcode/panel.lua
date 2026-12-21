@@ -56,6 +56,11 @@ function Page:heading(text)
   self:add({ { text, "NewcodeHeading" } })
 end
 
+---An empty page. Other screens use it too, so all text looks the same.
+function M.page(width)
+  return setmetatable({ lines = {}, marks = {}, targets = {}, cursor = 1, width = width }, Page)
+end
+
 ---The symbols of the cards of a page, at the right side of its line.
 local function with_cards(page, state, index, parts)
   local symbols, gold = {}, false
@@ -435,6 +440,34 @@ local function reading(page, state)
   end
 end
 
+---An old card comes back with its question. Not answering it costs nothing.
+local function returning(page, state)
+  local review = state.review
+  if not review or state.record.mode == "fast" then
+    return
+  end
+  local card, answered = review.card, review.answered
+  page.review = { #page.lines + 1 }
+  page:add({ { "A card comes back", "NewcodeHeading" }, { " · " .. card.label, "NewcodeMuted" } })
+  if not answered then
+    page:text(card.review.ask)
+    for choice, number in ipairs(review.order) do
+      action(page, card.review.answers[number], { review = choice })
+    end
+    page:add({ { "Not now? Nothing changes.", "NewcodeMuted" } })
+  elseif answered.right then
+    page:add({ { "✓ Right. ", "NewcodeDone" }, { ("It comes back in %d days."):format(answered.days) } })
+  else
+    page:add({ { "✗ Not this one. ", "NewcodeWarn" }, { ("It comes back in %d days."):format(answered.days) } })
+    page:add({ { "The right answer: " }, { card.review.answers[card.review.right], "NewcodeStrong", raw = true } })
+    for _, parts in ipairs(cards.box(card, page.width - 1)) do
+      page:add(parts)
+    end
+  end
+  page.review[2] = #page.lines
+  page:blank()
+end
+
 local function overview(page, state)
   local record = state.record
   if record.status == "approved" then
@@ -445,6 +478,7 @@ local function overview(page, state)
     page:blank()
   end
   reading(page, state)
+  returning(page, state)
   local summary = cards.summary(state.cards())
   local closed = summary.total - summary.open
   if closed > 0 then
@@ -701,9 +735,10 @@ local function footer(page, state, at, width)
 end
 
 ---@return table page lines, marks, targets (by line number), cursor, first_action,
---- last_action, and the first and last line of the parts `turn`, `reply`, `ask`, `compare`
+--- last_action, and the first and last line of the parts `turn`, `reply`, `ask`, `compare`,
+--- `review`
 function M.build(state, width)
-  local page = setmetatable({ lines = {}, marks = {}, targets = {}, cursor = 1, width = width }, Page)
+  local page = M.page(width)
   local at = state.pages[state.index]
   page:add({ { state.story.title, "NewcodeHeading" } })
   page:add({ { position(state, at), "NewcodeMuted" }, M.finished(state) or { "" } })

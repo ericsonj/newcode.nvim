@@ -23,6 +23,7 @@ local actions = {
   "approve",
   "learn",
   "fast",
+  "progress",
 }
 
 vim.api.nvim_create_user_command("Newcode", function(cmd)

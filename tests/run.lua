@@ -1762,6 +1762,213 @@ test("cards: the AI must give every exercise a card, and exactly one gold one", 
   has(table.concat(story_mod.validate(story), "\n"), "final_question.card.review needs 3 answers")
 end)
 
+-- Cards that come back, and your progress ---------------------------------------------
+
+local old_card = {
+  key = "/other#story#final",
+  skill = "technical",
+  title = "Old title",
+  text = "Old text.",
+  review = { ask = "Which one is right?", answers = { "Right one", "Wrong one", "Other one" }, right = 1 },
+  at = "2026-01-01T10:00:00Z",
+}
+local function with_old_card()
+  fresh_profile()
+  write(profile.file(), vim.json.encode({ version = 1, results = {}, cards = { old_card } }))
+end
+
+test("review: a card comes back after 2, 7, 21 and then 60 days, and a wrong answer brings it back in 2", function()
+  local card = { key = "k", at = "2026-01-30T10:00:00Z" }
+  eq("2026-02-01", cards.due(card))
+  local boxes, days, today = {}, {}, cards.due(card)
+  for _ = 1, 5 do
+    local changes = cards.answer(card, true, today)
+    card.box, card.due, today = changes.box, changes.due, changes.due
+    boxes[#boxes + 1], days[#days + 1] = changes.box, changes.due
+  end
+  eq({ 2, 3, 4, 4, 4 }, boxes)
+  eq({ "2026-02-08", "2026-03-01", "2026-04-30", "2026-06-29", "2026-08-28" }, days)
+  eq({ box = 1, due = "2026-08-30" }, cards.answer(card, false, today))
+  eq(
+    { 1, 1, 3, 4 },
+    { cards.next_box(1, false), cards.next_box(4, false), cards.next_box(2, true), cards.next_box(4, true) }
+  )
+end)
+test("review: only the card that waited longest comes back, and only a complete one", function()
+  local function card(key, at, more)
+    return vim.tbl_extend("force", old_card, { key = key, at = at }, more or {})
+  end
+  local list = {
+    card("new", "2026-05-09T10:00:00Z"),
+    card("older", "2026-05-01T10:00:00Z", { due = "2026-05-05" }),
+    card("oldest", "2026-04-01T10:00:00Z", { due = "2026-05-02" }),
+    card("broken", "2026-01-01T10:00:00Z", { review = { ask = "?", answers = { "a", "b" }, right = 1 } }),
+    card("box", "2026-01-01T10:00:00Z", { box = 9 }),
+  }
+  eq("oldest", cards.pick(list, "2026-05-10").key)
+  eq("new", cards.pick({ list[1], list[4] }, "2026-05-11").key)
+  eq(nil, cards.pick({ list[1] }, "2026-05-10"))
+  eq(nil, cards.pick(nil, "2026-05-10"))
+  -- The answers are mixed: the right one is not always first.
+  local first = {}
+  for _, key in ipairs({ "a", "b", "c", "d", "e", "f" }) do
+    local order = cards.order({ key = key }, "2026-05-10")
+    eq({ 1, 2, 3 }, vim.fn.sort(vim.deepcopy(order)))
+    eq(order, cards.order({ key = key }, "2026-05-10"))
+    first[order[1]] = true
+  end
+  eq(3, #vim.tbl_keys(first))
+end)
+test("review: one old card comes back on the global view, and the answer never changes the rating", function()
+  with_old_card()
+  local dir = demo()
+  local panel = session(dir)
+  has(text(panel), "A card comes back · Technical")
+  has(text(panel), "Which one is right?")
+  has(text(panel), "Not now? Nothing changes.")
+  assert(not text(panel):find("Old text.", 1, true), "the answer is visible before you answer")
+  choose(panel, "Right one")
+  has(text(panel), "✓ Right. It comes back in 7 days.")
+  eq({}, profile.load().results)
+  local saved = profile.load().cards[1]
+  eq({ 2, cards.add_days(os.date("%Y-%m-%d"), 7) }, { saved.box, saved.due })
+  eq({ old_card.key, true }, { saved_record(dir).review.key, saved_record(dir).review.right })
+  -- At most one for each story: opened again, nothing comes back.
+  vim.cmd("Newcode")
+  panel = session(dir)
+  assert(not text(panel):find("A card comes back", 1, true))
+  vim.cmd("Newcode")
+end)
+test("review: a wrong answer opens the card again, and nothing comes back when you read fast", function()
+  with_old_card()
+  local dir = demo()
+  local panel = session(dir)
+  choose(panel, "Wrong one")
+  has(text(panel), "✗ Not this one. It comes back in 2 days.")
+  has(text(panel), "The right answer: Right one")
+  has(text(panel), "Old text.")
+  eq({ 1, false }, { profile.load().cards[1].box, saved_record(dir).review.right })
+  vim.cmd("Newcode")
+  -- Fast: you said that this change is not for learning.
+  with_old_card()
+  config.setup({ agent = false, offer_fast = true })
+  panel = session(demo())
+  has(text(panel), "Which one is right?")
+  choose(panel, "Fast: only read")
+  press("[n")
+  assert(not text(panel):find("A card comes back", 1, true))
+  vim.cmd("Newcode")
+  -- Without the game there is nothing to come back.
+  config.setup({ agent = false, game = false })
+  panel = session(demo())
+  assert(not text(panel):find("A card comes back", 1, true))
+  vim.cmd("Newcode")
+  config.setup({ agent = false })
+  eq(nil, profile.load().cards[1].box)
+end)
+test("progress: your skills, the last results, the cards, and this project", function()
+  fresh_profile()
+  write(
+    profile.file(),
+    vim.json.encode({
+      version = 1,
+      known = { ["code/lua"] = 1 },
+      results = {
+        { key = "/p#first#turn:a", skill = "code/lua", level = 1, score = 1, at = "2026-03-01T12:00:00Z" },
+        {
+          key = "/p#first#question:b",
+          skill = "technical",
+          level = 2,
+          score = 0,
+          skipped = true,
+          at = "2026-03-02T12:00:00Z",
+        },
+      },
+      cards = {
+        vim.tbl_extend("force", old_card, { title = "Due card" }),
+        vim.tbl_extend(
+          "force",
+          old_card,
+          { key = "/p#first#turn:a", title = "Gold card", gold = true, due = "2099-01-05" }
+        ),
+      },
+    })
+  )
+  local dir = demo()
+  local story = load(dir)
+  local turn, question
+  for _, step in ipairs(story_mod.steps(story)) do
+    turn = step.your_turn and step or turn
+    question = step.question and step or question
+  end
+  write(
+    dir .. "/.newcode/login-rate-limit/record.json",
+    vim.json.encode({
+      version = 1,
+      story = story.id,
+      revision = story.revision,
+      status = "approved",
+      mode = "learn",
+      steps = {},
+      turns = { [turn.id] = { written_by = "ai" } },
+      questions = { { from = "ai", step = question.id, answer = "ten", ideas_found = { "ten" } } },
+    })
+  )
+  vim.cmd.cd(dir)
+  vim.cmd("edit src/auth/login.ts")
+  vim.cmd("Newcode progress")
+  eq("newcode-progress", vim.bo.filetype)
+  local shown = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(shown:find("Code · Lua%s+816%s+level 1\n"), shown)
+  assert(shown:find("Technical%s+996%s+level 2, a guess\n"), shown)
+  assert(
+    shown:find(
+      "03%-02%s+Technical%s+first · question%s+▼ %-4  skipped\n03%-01%s+Code · Lua%s+first · code%s+▲ %+16"
+    ),
+    shown
+  )
+  has(shown, "Cards  2, 1 gold. 1 comes back in your next story")
+  assert(shown:find("★ Gold card%s+Technical%s+back 01%-05\n■ Due card%s+Technical%s+next story"), shown)
+  has(shown, "This project · " .. vim.fs.basename(dir))
+  has(shown, "Stories      1: 1 approved")
+  has(shown, "Read         1 to learn")
+  has(shown, "Your code    1 by the AI")
+  local ideas = #question.question.ideas + #story.final_question.ideas
+  has(shown, ("Answers      1 of 2 questions, 1 of %d ideas"):format(ideas))
+  press("q")
+  assert(vim.bo.filetype ~= "newcode-progress")
+end)
+test("progress: it opens outside a project, and with a damaged profile", function()
+  fresh_profile()
+  write(profile.file(), "{ damaged")
+  local outside = vim.fn.tempname()
+  vim.fn.mkdir(outside, "p")
+  vim.cmd.cd(outside)
+  vim.cmd("enew")
+  vim.cmd("Newcode progress")
+  local shown = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  has(shown, "your rating is not saved, because this file is damaged")
+  assert(not shown:find("This project", 1, true))
+  press("q")
+  config.setup({ agent = false, game = false })
+  vim.cmd("Newcode progress")
+  has(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"), "The rating is off: game = false.")
+  press("q")
+  config.setup({ agent = false })
+end)
+test("game: a result saved with another kind or level is replaced, and keeps its day", function()
+  fresh_profile()
+  local key = "/p#s#question:q"
+  profile.put({ key = key, skill = "technical", level = 2, score = 1, at = "2026-01-01T00:00:00Z" })
+  profile.put({ key = key, skill = "technical", level = 2, score = 0.5, at = "2026-02-01T00:00:00Z" })
+  eq({ "technical", 1 }, { profile.load().results[1].skill, profile.load().results[1].score })
+  profile.put({ key = key, skill = "business//p", level = 1, score = 1, at = "2026-01-01T00:00:00Z" })
+  eq(
+    { { key = key, skill = "business//p", level = 1, score = 1, at = "2026-01-01T00:00:00Z" } },
+    profile.load().results
+  )
+end)
+
 -- Learn or fast ----------------------------------------------------------------------
 
 local function ask_mode()

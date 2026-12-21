@@ -1,4 +1,5 @@
 -- Connects a story with the rating: which exercises it has, and what they gave you.
+local cards = require("newcode.cards")
 local help = require("newcode.help")
 local level = require("newcode.level")
 local profile = require("newcode.profile")
@@ -108,7 +109,7 @@ end
 
 local function put(S, exercise, result)
   result.key, result.skill, result.level = key(S, exercise.id), exercise.skill, exercise.level
-  result.at = os.date("!%Y-%m-%dT%H:%M:%SZ")
+  result.at = result.at or os.date("!%Y-%m-%dT%H:%M:%SZ")
   keep(S, profile.put(result))
 end
 
@@ -191,17 +192,34 @@ function M.sync(S, page, again)
   end
   for _, exercise in ipairs(exercises(S, page)) do
     local result, wrong = measure(S, exercise)
-    local counts = not again
-      or vim.iter(S.profile and S.profile.results or {}):any(function(old)
-        return old.key == key(S, exercise.id)
+    local old = again
+      and vim.iter(S.profile and S.profile.results or {}):find(function(saved)
+        return saved.key == key(S, exercise.id)
       end)
-    if result and counts then
+    if result and (not again or old) then
+      -- Counted again with the rules of today, it is still the day you solved it.
+      result.at = old and old.at or nil
       put(S, exercise, result)
     elseif wrong then
       keep(S, profile.drop(key(S, exercise.id)))
     end
   end
   return open_cards(S, page)
+end
+
+---An old card that comes back on the global view. At most one for each story, and none
+---when you read fast: you said that this change is not for learning.
+local function returning(S)
+  if S.record.review or S.record.mode == "fast" or not S.profile then
+    return nil
+  end
+  local today = os.date("%Y-%m-%d")
+  local card = cards.pick(S.profile.cards, today)
+  if not card then
+    return nil
+  end
+  card = vim.tbl_extend("force", card, { label = (M.label(card.skill):gsub("^Code · ", "")) })
+  return { card = card, order = cards.order(card, today), today = today }
 end
 
 ---A story opens. What you solved before counts with the rules of today.
@@ -216,7 +234,24 @@ function M.open(S)
     M.sync(S, page, true)
   end
   S.profile_before = S.profile
+  S.review = returning(S)
   return #vim.tbl_keys(S.record.cards or {}) > before
+end
+
+---You answered the card that came back. It never changes your rating: it only says
+---when the card comes back again.
+---@param choice integer the answer, in the order it is shown
+function M.review(S, choice)
+  local review = S.review
+  if not review or review.answered or S.record.mode == "fast" then
+    return
+  end
+  local card = review.card
+  local right = review.order[choice] == card.review.right
+  local changes = cards.answer(card, right, review.today)
+  keep(S, profile.update_card(card.key, changes))
+  S.record.review = { key = card.key, right = right, at = os.date("!%Y-%m-%dT%H:%M:%SZ") }
+  review.answered = { right = right, days = cards.DAYS[changes.box] }
 end
 
 ---What an exercise changed in your rating, or nil.

@@ -17,7 +17,7 @@ Works today:
 - Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
 - Questions: the AI asks you, and you ask the AI. A missing idea is never revealed, only where to read again.
 - The final question, and approve: with a record of what you skipped. It can stage the files, or send the change back to the AI.
-- A card with extra knowledge opens when you solve an exercise. One card of each story is gold.
+- A card with extra knowledge opens when you solve an exercise. One card of each story is gold. Some days later it comes back with a short question.
 - A rating that grows with the code you write and the questions you answer. A try always costs less than a skip.
 - A Claude Code skill writes the story, and checks it.
 - After your checks pass, compare your version with the AI version, and keep the one you prefer.
@@ -108,6 +108,8 @@ Only `<leader>vv` always exists. The other keys exist while a story is open.
 
 `:Newcode check` compares the story with the change again and puts the problems in the quickfix list.
 
+`:Newcode progress` shows your skills, your cards and this project, also without a story. See [Your progress](#your-progress).
+
 ## Options
 
 ```lua
@@ -180,6 +182,23 @@ Each exercise has a closed card □. It opens when you solve the exercise, and s
 - If the AI wrote your part, its card stays closed. Open the step again with `<leader>vu` and write it.
 
 A complete answer gives points, also after many tries. A right first answer gives more.
+
+### Cards that come back
+
+Two days after a card opens, it comes back on the global view of the next story, with a question and 3 answers. Right: it comes back after 7, 21 and then 60 days. Wrong: you see the card again, and it comes back in 2 days.
+
+- At most one card for each story. If you do not answer, nothing changes.
+- It never changes your rating.
+- Not when you read fast.
+
+### Your progress
+
+`:Newcode progress` shows:
+
+- Each skill with its rating and level.
+- Your last 10 results, and what each one changed.
+- Your cards, and when each one comes back.
+- This project: the stories, how you read them, who wrote your parts, and how many ideas your answers had.
 
 ### Levels
 

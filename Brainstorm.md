@@ -99,6 +99,20 @@ Limits and paths apply in every mode. If a change is longer than the limit, the 
 
 **Swap:** put the cursor on other code and press `<leader>vx`. That part becomes yours, and the AI writes the old one. The code is already there, so it is the solution. The AI only prepares the goal and the hints, while you read on.
 
+## The learning loop
+
+A closed card, a short exercise at your level, and the card opens. One card of each story is gold, and nobody says which. Some days later, an old card comes back with a question of 10 seconds.
+
+Limits, so it stays healthy:
+
+- The reward is always knowledge, never only points.
+- The story has an end. The last page never says "do one more".
+- No luck, no daily streak, no timer, no message outside a story.
+- At most one old card for each story, and ignoring it costs nothing.
+- `game = false` turns everything off.
+
+**No ranking.** You play against the exercises, never against other people. A ranking rewards speed and hiding mistakes, and this plugin wants the opposite: slow reading and honest answers. The profile never leaves your computer.
+
 ## Open decisions
 
 - None for now. The next ones come from using it on real changes.

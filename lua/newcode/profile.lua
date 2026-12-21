@@ -82,7 +82,10 @@ function M.put(result)
   for i, old in ipairs(profile.results) do
     if old.key == result.key then
       local better = result.score > old.score or (old.skipped and not result.skipped)
-      if not better then
+      -- The story changed the kind or the level of the exercise, or an older version
+      -- of the plugin saved it wrong: the old result is not about this exercise.
+      local other = result.skill ~= old.skill or result.level ~= old.level
+      if not better and not other then
         return profile
       end
       profile.results[i] = result
@@ -107,6 +110,23 @@ function M.add_card(card)
   end
   table.insert(profile.cards, card)
   return save(profile)
+end
+
+---Save when a card of the collection comes back again.
+function M.update_card(key, changes)
+  local profile, err = M.load()
+  if not profile then
+    return nil, err
+  end
+  for _, card in ipairs(profile.cards or {}) do
+    if card.key == key then
+      for name, value in pairs(changes) do
+        card[name] = value
+      end
+      return save(profile)
+    end
+  end
+  return profile
 end
 
 ---Save how well the developer knows a skill before the first exercise. The results

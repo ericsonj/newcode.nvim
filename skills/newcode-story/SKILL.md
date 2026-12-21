@@ -141,7 +141,7 @@ Each exercise has a `card`: the reward that opens when the developer solves it. 
 - It must be true. If you are not sure about a name, a date or a number, leave it out or check it. Say when something is only a story.
 - It must fit the exercise, so it feels like an answer to it. Something that is the same in every project is boring.
 - `gold` is the one that surprises most. Put it in a different exercise each time, also in the hard ones.
-- `review` asks for the idea, not for a date or a name. The two wrong answers must look possible.
+- `review` asks for the idea, not for a date or a name. The two wrong answers must look possible. It comes back days later, without the story, so the question must make sense alone. The plugin mixes the order of the answers.
 
 ### Technical and business questions
 

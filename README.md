@@ -34,7 +34,9 @@ Needs Neovim 0.11 or newer and git. Create `~/.config/nvim/lua/plugins/newcode.l
 
 ```lua
 return {
-  dir = "~/PROJECTS/LUA/newcode.nvim",
+  "ericsonj/newcode.nvim",
+  branch = "stable",
+  main = "newcode",
   cmd = "Newcode",
   keys = {
     { "<leader>v", "", desc = "+review" },
@@ -44,27 +46,35 @@ return {
 }
 ```
 
+- `stable` only gets changes that were read and approved. `main` gets them first.
+- `:Lazy update` gets the new version.
+- To work on the plugin itself, clone it and write `dir = "~/path/to/newcode.nvim"` in place of the name and the branch.
+
 ## Try it
 
+The demos are in the plugin folder. lazy.nvim puts it in `~/.local/share/nvim/lazy/newcode.nvim`:
+
 ```sh
-scripts/demo.sh /tmp/newcode-demo
+plugin=~/.local/share/nvim/lazy/newcode.nvim
+$plugin/scripts/demo.sh /tmp/newcode-demo
 cd /tmp/newcode-demo && nvim src/auth/login.ts
 ```
 
 Or the PHP example. Its checks need PHPUnit, so the script tells you how to install it with Composer or Docker:
 
 ```sh
-scripts/demo.sh /tmp/newcode-php php
+$plugin/scripts/demo.sh /tmp/newcode-php php
 ```
 
 Press `<leader>vv`.
 
 ## Write a story with Claude Code
 
-Install the skill once:
+Install the skill once. The link points into the plugin, so `:Lazy update` updates the skill too:
 
 ```sh
-ln -s ~/PROJECTS/LUA/newcode.nvim/skills/newcode-story ~/.claude/skills/newcode-story
+mkdir -p ~/.claude/skills
+ln -s ~/.local/share/nvim/lazy/newcode.nvim/skills/newcode-story ~/.claude/skills/newcode-story
 ```
 
 Then, in any git repository:
@@ -80,6 +90,8 @@ Claude makes the change, writes `.newcode/<id>/story.json` and fixes it until tw
 - `prove`: the checks of your turn fail with the stub and pass with the AI solution.
 
 Open it in Neovim with `<leader>vv`. The skill follows the options of your Neovim config, after the plugin ran once.
+
+The skill tells Claude never to open files that look like secrets, like `.env` or keys, and to write `<secret>` in place of any password or token it sees. That is an instruction, not a lock. Keep secrets out of git, and deny them in your Claude Code permissions too.
 
 ## Keys
 
@@ -294,3 +306,7 @@ Stopping `docker exec` does not stop the program inside the container. For PHPUn
 nvim --clean --headless -l tests/run.lua        # all
 nvim --clean --headless -l tests/run.lua turn   # one group
 ```
+
+## License
+
+Apache 2.0, see [LICENSE](LICENSE). Copyright 2026 Ericson Joseph.

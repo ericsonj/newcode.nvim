@@ -5,8 +5,8 @@ description: >
   Trigger: when the user runs /newcode-story, asks for a "story" of a change, asks to explain a change in newcode, asks to set up newcode for a project, or asks to implement something "with a story".
 license: Apache-2.0
 metadata:
-  author: gentleman-programming
-  version: "1.0"
+  author: ericsonj
+  version: "1.1"
 ---
 
 ## Goal
@@ -37,11 +37,11 @@ Exit code 0 means fine. Any other code means: read the text, fix, run again.
 
 ## Workflow
 
-1. **Run `rules`.** Follow what it prints. If the level of the language is a guess or is missing, ask once: "How well do you know <language>: new, a little, or well?" Then run `know`. If there are files not committed and the user asks for a *new* change, stop and ask: commit them first, or include them in the story?
+1. **Run `rules`.** Follow what it prints. If the level of the language is a guess or is missing, ask once: "How well do you know <language>: new, a little, or well?" Then run `know`. If there are files not committed and the user asks for a *new* change, stop and ask: commit them first, or include them in the story? If a file that looks like a secret is in the list, never open it: see "Secrets".
 2. **Choose `base`.** New or not committed change: the HEAD hash from before the change. Branch: `git merge-base HEAD <main branch>`. It must be a hash.
 3. **Implement** the complete change, with its tests. Run the tests. They must pass before you continue.
 4. **Read** [the format](references/story-format.md) and [the example](assets/example-story.json).
-5. **Read the whole diff again**, new files included. Write the story from the code that exists, not from your plan.
+5. **Read the whole diff again**, new files included, secrets left out. Write the story from the code that exists, not from your plan.
 6. **Write** `.newcode/<id>/story.json`. `<id>` is short, like `login-rate-limit`.
 7. **Prepare "your turn"**: move the real code to `solution`, and leave the `stub` in the file.
 8. **Run `check`, then `prove`.** Fix until both exit with 0.
@@ -50,6 +50,18 @@ Exit code 0 means fine. Any other code means: read the text, fix, run again.
 Never commit. Never create or edit `record.json`: it belongs to the plugin.
 
 ## Critical Patterns
+
+### Secrets
+
+A secret is a password, a token, an API key, a private key, or a connection text with a password inside. The story is plain text: the developer can share it, or commit it by mistake.
+
+- **Never open a file that looks like a secret**: `.env`, `.env.*`, `*.secrets`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `credentials*`, `auth.json`, `.npmrc`, anything in `.ssh/`. Its name is enough. `git status` and `git diff --stat` show names, not content.
+- Read the diff without them: `git diff <base> -- . ':(exclude,glob)**/.env*' ':(exclude,glob)**/*.key'`.
+- If the change touches one of them, stop and ask the user how to explain it. Its entry has no `from`, and its text never quotes it.
+- **Mask every secret you see anyway**, in a changed line or in the output of a command: write `<secret>` in its place. Never copy the value into any field (`text`, `concept`, `hints`, `gaps`, `solution`, `card`, `ideas`), and never into your answer to the user.
+- `from` and `to` are exact lines, so never choose a line with a secret. Start one line earlier, or end one line later.
+- Never choose code with a secret for "your turn".
+- A secret written in the code is a risk. Put it in `watch_out` with the file and the line, masked, and tell the user.
 
 ### Story order
 

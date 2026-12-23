@@ -75,6 +75,22 @@
               }
             },
             "goal": "Return true when the ticket is open and `WAIT_DAYS` have passed since the last contact. The last contact is `updatedAt` or `remindedAt`, whichever is later.",
+            "given": [
+              { "name": "$ticket", "means": "has isOpen, updatedAt and remindedAt (can be null)" },
+              { "name": "$now", "means": "the date of today" },
+              { "name": "self::WAIT_DAYS", "means": "how many days to wait: 3" }
+            ],
+            "examples": [
+              { "input": "open, last contact 3 days ago", "result": "true" },
+              { "input": "open, last contact 2 days ago", "result": "false" },
+              { "input": "open, updated 9 days ago, reminded yesterday", "result": "false" },
+              { "input": "closed, last contact 9 days ago", "result": "false" }
+            ],
+            "pseudo": [
+              "find the date that is WAIT_DAYS before now",
+              "take the last contact: the update or the reminder, the later one",
+              "is the ticket open, and the last contact on that date or before?"
+            ],
             "stub": "        throw new \\LogicException('newcode: your turn');",
             "hints": [
               "Find the date of the last contact first. Remember that `remindedAt` can be null.",

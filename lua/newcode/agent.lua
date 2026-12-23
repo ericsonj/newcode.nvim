@@ -114,7 +114,10 @@ end
 local PREPARE = [[
 You prepare a small exercise. A developer reads a code change, and wants to write the body of one function (or block) alone. You get the code that is there now: it is the solution. You cannot change anything. Read the files you need, and look for tests that already exist.
 Return, in the language of the step text, with short sentences and common words:
-- goal: what must be true when the code is right, with the names the developer needs. Never say how. At most 50 words.
+- goal: first what this code is for, then what must be true when it is right. Never say how. At most 50 words.
+- given: every value that the developer needs, like the parameters and constants. name: as it is in the code. means: what it is, in a few words.
+- examples: 2 to 4 examples, also one at the limit. input: the values, like "5 failures, limit 5". result: what the code must give. They must be true for this solution.
+- pseudo: at level 1 or 2, the plan of the solution in plain words, one short line for each decision, without any code. Above level 2, an empty list.
 - hints: 2 hints, from general to specific. Never give the code. At level 1 or 2 the developer is new in the language, so also explain the syntax they need.
 - gaps: 2 to 4 parts of the solution to leave blank, only where there is a decision (a limit, a comparison, an order). A gap is a small part of a line, never a whole line. find: text copied exactly from one line, that appears only once in the solution. ask: the question that the blank answers.
 - compare: what this version does that another right version may not do, and what it costs. At most 40 words.
@@ -132,6 +135,9 @@ local function list(items)
 end
 local EXERCISE = vim.json.encode(object({
   goal = TEXT,
+  given = list(object({ name = TEXT, means = TEXT })),
+  examples = list(object({ input = TEXT, result = TEXT })),
+  pseudo = list(TEXT),
   hints = list(TEXT),
   gaps = list(object({ find = TEXT, ask = TEXT })),
   compare = TEXT,
@@ -162,6 +168,16 @@ function M.prepare(root, story, choice, on_done)
         return type(text) == "string" and vim.trim(text) ~= ""
       end, type(value) == "table" and value or {})
     end
+    ---Only items where both fields are texts, because an AI wrote them.
+    local function pairs_of(value, a, b)
+      local good = {}
+      for _, item in ipairs(type(value) == "table" and value or {}) do
+        if type(item) == "table" and type(item[a]) == "string" and type(item[b]) == "string" then
+          good[#good + 1] = { [a] = item[a], [b] = item[b] }
+        end
+      end
+      return good
+    end
     -- Keep only gaps that can be used: once in the code, and not over another one.
     local gaps, used = {}, {}
     for _, gap in ipairs(type(data.gaps) == "table" and data.gaps or {}) do
@@ -180,6 +196,9 @@ function M.prepare(root, story, choice, on_done)
     end
     on_done({
       goal = data.goal,
+      given = pairs_of(data.given, "name", "means"),
+      examples = pairs_of(data.examples, "input", "result"),
+      pseudo = texts(data.pseudo),
       hints = texts(data.hints),
       gaps = gaps,
       compare = type(data.compare) == "string" and data.compare or nil,

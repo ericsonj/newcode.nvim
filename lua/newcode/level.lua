@@ -7,6 +7,9 @@ local M = {}
 M.WORDS = { new = 1, little = 2, well = 3 }
 M.NORMAL = 2
 
+---Up to this level the plan of the solution is given. The exercise is the language.
+M.EASY = 2
+
 local LAST, EASIEST, HARDEST = 4, 1, 5
 
 -- The size of an exercise. From level 3 the options of the developer are the limit.
@@ -44,6 +47,40 @@ function M.of(results, skill, start)
     end
   end
   return level
+end
+
+---Does an exercise of this level show the plan of the solution, in plain words?
+---@param level integer? old stories do not say one. They count as easy.
+function M.shows_plan(level)
+  if not level then
+    return true
+  end
+  return level <= M.EASY
+end
+
+---What is missing in the explanation of an exercise. This is for the AI that writes it.
+---@param turn table your_turn of a step
+---@return string[]
+function M.unclear(turn)
+  local problems, plan = {}, turn.pseudo or {}
+  if #(turn.given or {}) == 0 then
+    problems[#problems + 1] = "has no `given`: say which values the developer can use"
+  end
+  if #(turn.examples or {}) < 2 then
+    problems[#problems + 1] = "needs 2 `examples` or more, each with an input and its result"
+  end
+  if M.shows_plan(turn.level) and #plan == 0 then
+    problems[#problems + 1] = "is easy, so it needs `pseudo`: the plan in plain words"
+  elseif not M.shows_plan(turn.level) and #plan > 0 then
+    problems[#problems + 1] = ("is level %d, so `pseudo` helps too much"):format(turn.level)
+  end
+  local code = vim.tbl_map(vim.trim, turn.solution)
+  for _, line in ipairs(plan) do
+    if vim.trim(line) ~= "" and vim.list_contains(code, vim.trim(line)) then
+      problems[#problems + 1] = ("has code in `pseudo`. Say it in words: %s"):format(vim.trim(line))
+    end
+  end
+  return problems
 end
 
 ---Lines to think about. A line that only closes a block is not one.

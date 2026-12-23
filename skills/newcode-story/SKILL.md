@@ -124,7 +124,10 @@ Boxes are the parts that changed, plus the unchanged parts they need (without `s
 | Go | `panic("newcode: your turn")` |
 | Rust | `todo!("newcode: your turn")` |
 
-- `goal` says what must be true, with the names the developer needs. It does not say how.
+- `goal`: first what this code is for, and who calls it. Then what must be true. It does not say how.
+- `given`: every value the developer needs (parameters, constants, lists), with a few words about each one. Nobody should search the file to understand the exercise.
+- `examples`: 2 to 4, with real values. One is at the limit, where a wrong answer is most likely. Run the solution in your head for each one: a wrong example is worse than none.
+- `pseudo`: required at level 1 and 2, not allowed above. The plan in plain words, one short line for each decision. No code and no function names, or there is nothing left to do. `check` refuses a line of the solution.
 - `hints`: from general to specific. The last one still does not give the code.
 - `gaps`: 2 to 4 blanks, only on decisions (a limit, a comparison, an order). `ask` is the question that the blank answers.
 - `checks`: 2 to 5 tests. At least one must catch the most likely wrong answer. Use the exact test names. In PHPUnit, that is the method name, without the data set.

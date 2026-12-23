@@ -3,6 +3,13 @@
 -- at the same time, each in its own Neovim. The output is TAP.
 local here = vim.fn.getcwd()
 
+---End with an exit code. `os.exit` would leave the files of the tests in /tmp forever,
+---because then Neovim does not delete its temporary folder.
+local function quit(code)
+  io.stdout:flush()
+  vim.cmd("cquit " .. code)
+end
+
 ---Run every group, and print the results one after the other.
 local function run_all()
   local handle = assert(io.open(here .. "/tests/run.lua", "rb"))
@@ -36,7 +43,7 @@ local function run_all()
   io.stdout:write(
     ("1..%d\n# %d passed, %d failed, %d did not run\n"):format(want, count - failed, failed, want - count)
   )
-  os.exit(failed == 0 and count == want and 0 or 1)
+  quit(failed == 0 and count == want and 0 or 1)
 end
 if #arg == 0 then
   run_all()
@@ -412,6 +419,16 @@ local function wait_for(panel, part)
     error(vim.v.errmsg, 2)
   end
   has(text(panel), part)
+end
+---Wait for the first message of the plugin. An error in a callback stops it at once.
+local function wait_for_note()
+  vim.v.errmsg = ""
+  vim.wait(9000, function()
+    return #notes > 0 or vim.v.errmsg:find("callback", 1, true) ~= nil
+  end, 20)
+  if #notes == 0 then
+    error("no message came. " .. vim.v.errmsg, 2)
+  end
 end
 local function saved_record(dir)
   return vim.json.decode(read(dir .. "/.newcode/login-rate-limit/record.json"))
@@ -1157,6 +1174,9 @@ end)
 
 local exercise = {
   goal = "Remember when each wrong password happened.",
+  given = { { name = "key", means = "who tries" }, { name = "broken" }, "broken" },
+  examples = { { input = "first failure", result = "a list with 1 time" }, { input = 5, result = "broken" } },
+  pseudo = { "take the old times, or none", "add the time of now" },
   hints = { "Look at the Map.", "Keep the old times too." },
   gaps = {
     { find = "?? []", ask = "And the first time?" },
@@ -1205,14 +1225,15 @@ test("swap: you get the code you choose, the AI writes the old one", function()
   notes = {}
   press("Vj<Space>vx")
   has(text(panel), "the AI prepares your new turn")
-  vim.wait(9000, function()
-    return #notes > 0
-  end, 20)
+  wait_for_note()
   -- Only tests that pass with the code and fail without it are kept.
   has(notes[1], "your new turn is ready, with 2 checks")
   has(text(panel), "Step 3 of 6")
   has(text(panel), "3  Remember each failure  you")
   has(text(panel), "Remember when each wrong password happened.")
+  has(text(panel), "first failure  →  a list with 1 time")
+  has(text(panel), "add the time of now")
+  assert(not text(panel):find("broken", 1, true))
   assert(not text(panel):find("4  Decide who is blocked  you", 1, true))
   local now = file_text(dir, "src/auth/rate-limit.ts")
   has(now, 'export function recordFailure(key: string) {\n  throw new Error("newcode: your turn")\n}')
@@ -1246,9 +1267,7 @@ test("swap: back to the first turn needs no AI", function()
   vim.api.nvim_win_set_cursor(code, { 6, 4 })
   notes = {}
   press("Vj<Space>vx")
-  vim.wait(9000, function()
-    return #notes > 0
-  end, 20)
+  wait_for_note()
   os.remove(fake .. "/args")
   press("]n")
   vim.api.nvim_win_set_cursor(code, { 10, 4 })
@@ -1271,16 +1290,12 @@ test("swap: three turns in a row keep the story right", function()
   vim.api.nvim_win_set_cursor(code, { 6, 4 })
   notes = {}
   press("Vj<Space>vx")
-  vim.wait(9000, function()
-    return #notes > 0
-  end, 20)
+  wait_for_note()
   press("]n]n")
   eq("login.ts:8", at(code))
   notes = {}
   press("Vjjj<Space>vx") -- a selection, not a function
-  vim.wait(9000, function()
-    return #notes > 0
-  end, 20)
+  wait_for_note()
   has(notes[1], "your new turn is ready")
   has(text(panel), "5  Check before the password  you")
   for _, other in ipairs({ "3  Remember each failure  you", "4  Decide who is blocked  you" }) do
@@ -1665,6 +1680,58 @@ test("level: the AI sees levels, asks once, and cannot give you the wrong size",
   has(out, 'The turn of "Decide who is blocked" has 4 lines. At level 1 the limit is 3')
 end)
 
+test("explain: the plan is for easy exercises, and for old ones without a level", function()
+  eq({ true, true, false, false }, vim.tbl_map(level.shows_plan, { 1, 2, 3, 5 }))
+  eq(true, level.shows_plan(nil))
+end)
+test("explain: you see the values, the examples and the plan before you write", function()
+  local dir = demo()
+  local panel = session(dir)
+  press("]n]n]n]n")
+  local shown, last = text(panel), 0
+  local order = { "asks this function before", "You have", "Map: for", "Examples", "The plan, in words", "Checks" }
+  for _, part in ipairs(order) do
+    local at_part = shown:find(part, last + 1, true)
+    assert(at_part, part .. " is missing or in the wrong place:\n" .. shown)
+    last = at_part
+  end
+  has(shown, "5 failures in the last minute  →  true")
+  vim.cmd("Newcode")
+  -- A harder exercise never shows it, also when the story has one.
+  local story, path = load(dir)
+  story.chapters[1].steps[4].your_turn.level = 3
+  write(path, vim.json.encode(story))
+  panel = session(dir)
+  press("]n]n]n]n")
+  has(text(panel), "Examples")
+  assert(not text(panel):find("The plan, in words", 1, true))
+  vim.cmd("Newcode")
+end)
+test("explain: the AI must explain a new exercise, but an old story still opens", function()
+  local function unclear(turn)
+    turn.solution = { "  return a" }
+    return table.concat(level.unclear(turn), "; ")
+  end
+  local given, examples =
+    { { name = "a", means = "b" } }, { { input = "1", result = "2" }, { input = "2", result = "3" } }
+  eq("", unclear({ level = 1, given = given, examples = examples, pseudo = { "give back a" } }))
+  eq("", unclear({ level = 3, given = given, examples = examples }))
+  has(unclear({ level = 1 }), "no `given`")
+  has(unclear({ level = 1, examples = { examples[1] } }), "2 `examples` or more")
+  has(unclear({ level = 2, given = given, examples = examples }), "needs `pseudo`")
+  has(unclear({ level = 3, given = given, examples = examples, pseudo = { "x" } }), "helps too much")
+  has(unclear({ level = 1, given = given, examples = examples, pseudo = { "return a" } }), "has code in `pseudo`")
+  local story = load(demo())
+  local turn = story.chapters[1].steps[4].your_turn
+  turn.given, turn.examples, turn.pseudo = nil, nil, nil
+  eq({}, story_mod.validate(story))
+  turn.given, turn.examples, turn.pseudo = { { name = "a" } }, { { input = 1, result = "" } }, { 1 }
+  local errors = table.concat(story_mod.validate(story), "\n")
+  has(errors, "your_turn.given[1].means must be a string")
+  has(errors, "your_turn.examples[1].input must be a string")
+  has(errors, "your_turn.pseudo[1] must be a string")
+end)
+
 -- Discovery cards ---------------------------------------------------------------------
 
 local cards = require("newcode.cards")
@@ -1834,9 +1901,7 @@ test("cards: the swap takes the card with you, and without the game there are no
   vim.api.nvim_win_set_cursor(code, { 6, 4 })
   notes = {}
   press("Vj<Space>vx")
-  vim.wait(9000, function()
-    return #notes > 0
-  end, 20)
+  wait_for_note()
   has(text(panel):match("[^\n]*3  Remember each failure[^\n]*"), "□")
   assert(not text(panel):match("[^\n]*4  Decide who is blocked[^\n]*"):find("□", 1, true))
   vim.cmd("Newcode")
@@ -3225,4 +3290,4 @@ test("command: clear messages without a story", function()
 end)
 
 io.stdout:write(("1..%d\n# %d passed, %d failed\n"):format(passed + failed, passed, failed))
-os.exit(failed == 0 and 0 or 1)
+quit(failed == 0 and 0 or 1)

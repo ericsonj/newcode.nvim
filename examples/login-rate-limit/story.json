@@ -72,7 +72,24 @@
                 "right": 2
               }
             },
-            "goal": "Return true when the key has `loginLimit.max` failures or more inside the last `loginLimit.windowMs`.",
+            "goal": "`login()` asks this function before it looks at the password. Return true when the key has too many recent failures: `loginLimit.max` or more inside the last `loginLimit.windowMs`.",
+            "given": [
+              { "name": "key", "means": "who tries: IP and email" },
+              { "name": "failures", "means": "a Map: for each key, the times of its failures" },
+              { "name": "loginLimit", "means": "max (5) and windowMs (60000)" }
+            ],
+            "examples": [
+              { "input": "no failures", "result": "false" },
+              { "input": "4 failures in the last minute", "result": "false" },
+              { "input": "5 failures in the last minute", "result": "true" },
+              { "input": "5 failures, 2 minutes ago", "result": "false" }
+            ],
+            "pseudo": [
+              "find the moment where the last minute started",
+              "take the failures of this key, or none",
+              "keep only the ones after that moment",
+              "are there as many as the limit, or more?"
+            ],
             "stub": "  throw new Error(\"newcode: your turn\")",
             "hints": [
               "Keep only the recent times first. Then count them.",

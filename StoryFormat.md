@@ -75,7 +75,10 @@ In this step, the first `code` entry marks the place to write: `from` is the lin
 
 | Field | Meaning |
 |---|---|
-| `goal` | What the code must do. |
+| `goal` | What the code is for, and what must be true. |
+| `given[]` | The values that the developer can use: `name`, `means`. |
+| `examples[]` | `input` and `result`, at least 2. |
+| `pseudo[]` | The plan in plain words, one line for each decision. Only at level 1 and 2. |
 | `level` | From 1 (easy) to 5 (hard). Without it, 2. |
 | `syntax[]` | Free notes about the language: `code`, `means`. |
 | `stub` | The line the AI leaves in the file. You replace it with your code. |

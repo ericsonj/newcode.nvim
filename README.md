@@ -15,6 +15,7 @@ Works today:
 - Compares the story with `git diff`, without AI. Anything the story does not explain is listed.
 - Lines where only spaces changed, for example after a formatter, are one short line for each file, not a problem.
 - Your turn: you write the critical code, and its checks run when you save. A step with a failing check cannot be marked as understood, only skipped.
+- The exercise says what the code is for, which values you have, and shows examples. At level 1 and 2 it also has the plan in plain words.
 - Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
 - Questions: the AI asks you, and you ask the AI. A missing idea is only a hint where to read again, until you ask for the answer.
 - The right answers: in a step after two tries, and for the whole story on a page before approve.
@@ -234,6 +235,7 @@ The exercises fit you, from level 1 (new) to 5 (expert). Code has a level for ea
 
 - The first time in a language, the skill asks how well you know it: new, a little, or well.
 - Your last 4 results move the level: good ones up, bad ones down.
+- At level 1 and 2 you see the plan of the solution in plain words. So you practice the language, not the idea.
 - At level 1 the code starts with gaps, at no cost, and you get free notes about the syntax.
 
 The AI that writes the story sees only these levels, never your results or your answers.

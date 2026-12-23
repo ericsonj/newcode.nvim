@@ -1,6 +1,7 @@
 -- Text of the story panel. Pure: it builds lines, the view shows them.
 local cards = require("newcode.cards")
 local help = require("newcode.help")
+local level_mod = require("newcode.level")
 local mode = require("newcode.mode")
 local record_mod = require("newcode.record")
 local talk = require("newcode.talk")
@@ -738,6 +739,41 @@ local function code_list(page, state, step)
   end
 end
 
+---Names and what they mean, in two columns.
+local function columns(page, title, list, name)
+  if #(list or {}) > 0 then
+    page:heading(title)
+    for _, item in ipairs(list) do
+      local gap = (" "):rep(math.max(2, 16 - vim.fn.strdisplaywidth(item[name])))
+      page:add({ { item[name], "NewcodeCode", raw = true }, { gap .. item.means, raw = true } })
+    end
+  end
+end
+
+---What to write: the goal, the values you have, examples, and for easy ones the plan.
+local function exercise(page, turn, link)
+  page:heading("Your turn" .. level(turn))
+  page:text(turn.goal, nil, nil, link)
+  columns(page, "You have", turn.given, "name")
+  if #(turn.examples or {}) > 0 then
+    page:heading("Examples")
+    for _, example in ipairs(turn.examples) do
+      page:add({
+        { example.input, raw = true },
+        { "  →  ", "NewcodeMuted" },
+        { example.result, "NewcodeStrong", raw = true },
+      })
+    end
+  end
+  if #(turn.pseudo or {}) > 0 and level_mod.shows_plan(turn.level) then
+    page:heading("The plan, in words")
+    for _, line in ipairs(turn.pseudo) do
+      page:add({ { line, raw = true } })
+    end
+  end
+  columns(page, "Syntax, free notes", turn.syntax, "code")
+end
+
 local function step_page(page, state, step)
   local function link(name)
     return state.link(step, name)
@@ -758,15 +794,7 @@ local function step_page(page, state, step)
     page:text(step.concept.text, nil, nil, link)
   end
   if step.your_turn then
-    page:heading("Your turn" .. level(step.your_turn))
-    page:text(step.your_turn.goal, nil, nil, link)
-    if #(step.your_turn.syntax or {}) > 0 then
-      page:heading("Syntax, free notes")
-      for _, note in ipairs(step.your_turn.syntax) do
-        local gap = (" "):rep(math.max(2, 16 - vim.fn.strdisplaywidth(note.code)))
-        page:add({ { note.code, "NewcodeCode", raw = true }, { gap .. note.means, raw = true } })
-      end
-    end
+    exercise(page, step.your_turn, link)
     page.turn = { #page.lines + 1 }
     checks(page, state, step)
     page.turn[2] = #page.lines

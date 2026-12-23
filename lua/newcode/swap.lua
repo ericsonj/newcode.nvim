@@ -409,6 +409,9 @@ function M.start(S, choice, on_done)
     end
     local turn = {
       goal = made.goal,
+      given = made.given,
+      examples = made.examples,
+      pseudo = made.pseudo,
       level = choice.level,
       stub = choice.stub,
       hints = made.hints,

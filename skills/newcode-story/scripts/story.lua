@@ -37,7 +37,7 @@ local function stop(code, ...)
     say(...)
   end
   io.stdout:flush()
-  os.exit(code)
+  vim.cmd("cquit " .. code) -- `os.exit` would leave temporary files
 end
 local function root_of(path)
   local root = vim.fs.root(vim.fn.fnamemodify(path, ":p"), ".git")
@@ -215,6 +215,9 @@ local function wrong_size(story, root)
     if turn then
       local exercise = { name = ("The turn of %q"):format(step.title), level = turn.level, solution = turn.solution }
       fit(exercise, game.code_skill(step.code[1].file))
+      for _, text in ipairs(level_mod.unclear(turn)) do
+        problems[#problems + 1] = exercise.name .. " " .. text
+      end
       with_card[#with_card + 1] = { name = exercise.name, card = turn.card }
     end
     if step.question then

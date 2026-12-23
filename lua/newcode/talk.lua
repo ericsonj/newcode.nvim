@@ -25,6 +25,86 @@ function M.answer(S, page)
   end
 end
 
+---The name of a question in the record.
+function M.id(page)
+  return page.step and "question:" .. page.step.id or "final"
+end
+
+---The pages with a question of the AI, in the order of the story.
+function M.pages(S)
+  return vim.tbl_filter(function(page)
+    return M.question(S, page) ~= nil
+  end, S.pages)
+end
+
+---When the developer saw the answer of a question, or nil. If the AI writes another
+---question in its place, that is a new one.
+---@return table? seen at, ask, tries (before seeing it)
+function M.seen(S, page)
+  local seen = type(S.record.seen) == "table" and S.record.seen[M.id(page)]
+  return type(seen) == "table" and seen.ask == M.question(S, page).ask and seen or nil
+end
+
+---Can the developer read all the ideas now? Without AI they compare with them, so then
+---they are open after one answer.
+function M.is_open(S, page)
+  local entry = M.answer(S, page)
+  return M.seen(S, page) ~= nil or (entry ~= nil and entry.compared_by == "developer")
+end
+
+---Did an answer of the developer have every idea? Then there is nothing to show.
+function M.is_complete(S, page)
+  local entry = M.answer(S, page)
+  return entry ~= nil and #(entry.ideas_found or {}) >= #M.question(S, page).ideas
+end
+
+---How many tries are left before a step shows the answer. Nil: it never does.
+function M.tries_left(S, page)
+  local entry, needed = M.answer(S, page), tonumber(S.answer_after)
+  return needed and math.max(0, needed - (entry and tonumber(entry.tries) or 0))
+end
+
+---Show the answer of a question. The record keeps it, because from now on a good answer
+---can be a copy.
+function M.show(S, page)
+  local entry = M.answer(S, page)
+  if M.seen(S, page) or (entry and S.waiting[entry]) then
+    return false
+  end
+  S.record.seen = type(S.record.seen) == "table" and S.record.seen or {}
+  S.record.seen[M.id(page)] = {
+    at = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+    ask = M.question(S, page).ask,
+    tries = entry and tonumber(entry.tries) or 0,
+  }
+  return true
+end
+
+---The page with the answers shows every question that you tried. The others wait there
+---until you ask, so you can still go back and try.
+---@return boolean changed
+function M.show_tried(S)
+  local changed = false
+  for _, page in ipairs(M.pages(S)) do
+    if M.answer(S, page) and not M.is_open(S, page) and not M.is_complete(S, page) then
+      changed = M.show(S, page) or changed
+    end
+  end
+  return changed
+end
+
+---How many ideas count for the rating after a new answer: never fewer than before. An
+---answer that you wrote after you saw the right one changes nothing.
+---@param before integer ideas of your best answer until now
+---@param found integer ideas of the new answer
+---@param seen boolean you saw the right answer before you wrote the new one
+function M.best(before, found, seen)
+  if seen then
+    return before
+  end
+  return math.max(before, found)
+end
+
 ---Questions of the developer on a page.
 function M.asked(S, page)
   local id = page.step and page.step.id or page.kind
@@ -48,6 +128,7 @@ function M.reply(S, page, text, update)
     local last = { answer = old.answer, ideas_found = old.ideas_found, feedback = old.feedback }
     entry.earlier = vim.list_extend(vim.deepcopy(old.earlier or {}), { last })
   end
+  entry.after_answer = M.seen(S, page) and true or nil
   if page.kind == "final" then
     S.record.final_question = entry
   else
@@ -73,8 +154,10 @@ function M.reply(S, page, text, update)
       entry.compared_by = "developer"
     else
       entry.ideas_found, entry.feedback, entry.compared_by = res.found, res.feedback, "ai"
-      entry.first_found = entry.first_found or #res.found
-      entry.best_found = math.max(entry.best_found or 0, #res.found)
+      if not entry.after_answer then
+        entry.first_found = entry.first_found or #res.found
+      end
+      entry.best_found = M.best(entry.best_found or 0, #res.found, entry.after_answer == true)
     end
     update()
   end)

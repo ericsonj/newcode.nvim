@@ -191,6 +191,7 @@ Never write in the folder where Neovim saves what the user allowed. Only the use
 1. Read `record.json`. It says what the developer thinks:
    - `status: "sent_back"` with `note`: this is the request. Do it.
    - `questions` and `final_question`: ideas that were not found, or `ai_is_wrong`, show where the story is not clear. Improve that text.
+   - `seen`: the developer asked for these answers. With few ideas found, the text of the step is probably not clear.
    - `swap`: the developer chose to write other code. Move `your_turn` to that step in the story, and keep their code.
    - `turns` with `note` or failed checks: the goal or the tests may be wrong. Check them before you blame the developer.
 2. Keep every `id`. Raise `revision` in the story and in each step whose code or text changed, and only in those.

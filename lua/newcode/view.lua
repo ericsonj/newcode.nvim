@@ -364,6 +364,13 @@ local function close_compare()
   end
 end
 
+local function save()
+  local ok, err = record_mod.save(S.record_path, S.record)
+  if not ok then
+    vim.notify("newcode: cannot save the record: " .. tostring(err), vim.log.levels.ERROR)
+  end
+end
+
 local function go(index)
   close_compare()
   S.index, S.reveal = math.min(math.max(index, 1), #S.pages), nil
@@ -371,6 +378,8 @@ local function go(index)
   if kind == "approve" then
     M.refresh()
     S.unstaged = unstaged()
+  elseif kind == "answers" and talk.show_tried(S) then
+    save()
   end
   -- The last pages have choices and no code, so you work in the story.
   if kind == "final" or kind == "approve" or (kind == "overview" and S.must_choose()) then
@@ -441,13 +450,6 @@ end
 
 function M.prev_change()
   jump(true)
-end
-
-local function save()
-  local ok, err = record_mod.save(S.record_path, S.record)
-  if not ok then
-    vim.notify("newcode: cannot save the record: " .. tostring(err), vim.log.levels.ERROR)
-  end
 end
 
 ---Last known result of the checks of a step, or nil if it has none.
@@ -866,6 +868,9 @@ local function updater()
   local page = S.pages[S.index]
   return function()
     local gold = game.sync(session, page)
+    if S == session and S.pages[S.index].kind == "answers" then
+      talk.show_tried(S) -- the AI compared an answer while you read the answers
+    end
     record_mod.save(session.record_path, session.record)
     if S == session and valid() then
       render()
@@ -956,6 +961,9 @@ local function build_pages()
   if S.story.final_question then
     S.pages[#S.pages + 1] = { kind = "final" }
   end
+  if #talk.pages(S) > 0 then
+    S.pages[#S.pages + 1] = { kind = "answers" }
+  end
   S.pages[#S.pages + 1] = { kind = "approve" }
 end
 
@@ -1010,7 +1018,20 @@ function M.learn()
   end
 end
 
+---Show the right answer of the question on a page.
+local function show_answer(index)
+  if talk.show(S, S.pages[index]) then
+    save()
+  end
+  S.last_shown = index
+  S.reveal = S.pages[S.index].kind == "answers" and "shown" or S.pages[S.index].step and "reply" or nil
+  render()
+end
+
 local acts = {
+  show = function()
+    show_answer(S.index)
+  end,
   learn = function()
     choose("learn")
   end,
@@ -1226,6 +1247,8 @@ local function select()
     acts[target.act]()
   elseif target.page then
     go(target.page)
+  elseif target.show then
+    show_answer(target.show)
   elseif target.review then
     game.review(S, target.review)
     S.reveal = "review"
@@ -1483,6 +1506,7 @@ function M.open(session)
     errors = {},
     agent = agent.available(),
     game = config.options.game,
+    answer_after = config.options.answer_after,
     result = function(id)
       return game.result(S, id)
     end,

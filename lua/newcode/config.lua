@@ -52,6 +52,9 @@ M.defaults = {
   -- Ask on the first page of a story: learn with exercises, or read it fast.
   -- false: always learn.
   offer_fast = true,
+  -- After how many tries a step can show the answer of its question. 0: at any time.
+  -- false: only on the page with the answers, at the end of the story.
+  answer_after = 2,
   -- A rating that grows with the exercises you solve. Private, only on this computer.
   -- false: no rating, and nothing about it is saved.
   game = true,

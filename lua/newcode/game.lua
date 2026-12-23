@@ -65,7 +65,7 @@ local function exercises(S, page)
   local question = talk.question(S, page)
   if question then
     list[#list + 1] = {
-      id = step and "question:" .. step.id or "final",
+      id = talk.id(page),
       skill = M.question_skill(S.root, question),
       level = question.level or level.NORMAL,
       card = question.card,
@@ -121,7 +121,8 @@ local function solved(S, exercise)
     return turn ~= nil and turn.passed == true and turn.written_by ~= "ai"
   end
   local entry = talk.answer(S, exercise.page)
-  if not entry or S.waiting[entry] then
+  -- A card that you won before you saw the answer is open already.
+  if not entry or S.waiting[entry] or talk.seen(S, exercise.page) then
     return false
   end
   local found = math.max(entry.best_found or 0, #(entry.ideas_found or {}))
@@ -282,8 +283,10 @@ function M.approve(S)
       skills[exercise.skill] = true
       local result, wrong = measure(S, exercise)
       local entry = not exercise.turn and talk.answer(S, page)
-      -- You answered, but the AI did not compare it. That is not a skip.
-      if not result and not wrong and not entry then
+      local seen = not exercise.turn and talk.seen(S, page)
+      -- You answered, but the AI did not compare it. That is not a skip. Reading the
+      -- answer without a try of your own is one.
+      if not result and not wrong and (not entry or (seen and seen.tries == 0)) then
         local turn = exercise.turn and S.record.turns[page.step.id] or {}
         local skipped = not help.has_tried(turn) or nil
         result = { score = turn.written_by == "ai" and rating.score_turn(turn) or 0, skipped = skipped }

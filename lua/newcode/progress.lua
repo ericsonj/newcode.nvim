@@ -159,7 +159,9 @@ local function project(page, root, stories)
     answers.total, answers.ideas = answers.total + 1, answers.ideas + #question.ideas
     if entry and entry.answer then
       answers.answered = answers.answered + 1
-      answers.found = answers.found + math.max(entry.best_found or 0, #(entry.ideas_found or {}))
+      -- An answer after you saw the right one can be a copy.
+      local last = entry.after_answer and 0 or #(entry.ideas_found or {})
+      answers.found = answers.found + math.max(entry.best_found or 0, last)
     end
   end
   for _, item in ipairs(stories) do

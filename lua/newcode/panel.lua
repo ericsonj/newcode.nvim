@@ -153,6 +153,11 @@ local function ending(page, state)
     local title, done
     if entry.kind == "final" then
       title, done = "Final question", state.record.final_question ~= nil
+    elseif entry.kind == "answers" then
+      title, done =
+        "Answers", vim.iter(talk.pages(state)):all(function(at)
+          return talk.is_open(state, at) or talk.is_complete(state, at)
+        end)
     elseif entry.kind == "approve" then
       title, done = "Approve", state.record.status == "approved"
     end
@@ -208,12 +213,59 @@ local function reward(page, state, id, title, hl)
   })
 end
 
+---The main ideas of a question. A missing one shows only where to read, until the
+---answer is open.
+---@param fixed boolean? you cannot mark ideas here
+local function idea_list(page, state, at, fixed)
+  local question, entry = talk.question(state, at), talk.answer(state, at)
+  local found = entry and entry.ideas_found or {}
+  local by_hand = entry and entry.compared_by == "developer" and not fixed
+  local open = talk.is_open(state, at)
+  for _, idea in ipairs(question.ideas) do
+    local has = vim.list_contains(found, idea.id)
+    local icon = icons[has and "understood" or "todo"]
+    local number = idea.step and state.number(idea.step)
+    local target = number and { page = number + 1 } or nil
+    if has or open then
+      local where = open and number and not by_hand and ("  step %d"):format(number) or ""
+      page:add(
+        { { icon[1] .. " ", icon[2] }, { idea.text }, { where, "NewcodeLink" } },
+        by_hand and { idea = idea.id, entry = entry } or open and target or nil
+      )
+    else
+      local text = "One idea is missing." .. (number and (" Read step %d again."):format(number) or "")
+      page:add({ { "○ ", "NewcodeWarn" }, { text, "NewcodeWarn" } }, target)
+    end
+  end
+end
+
+---The way to the right answer, or how many tries are left before it opens.
+local function show_option(page, state, at)
+  local entry, left = talk.answer(state, at), talk.tries_left(state, at)
+  if not left or talk.is_open(state, at) or talk.is_complete(state, at) or (entry and state.waiting[entry]) then
+    return
+  elseif left > 0 then
+    local more = entry and "more " or ""
+    local text = ("The answer opens after %d %s%s."):format(left, more, left == 1 and "try" or "tries")
+    page:add({ { text, "NewcodeMuted" } })
+  else
+    action(page, "Show the answer. Then new answers do not count", { act = "show" })
+  end
+end
+
 ---A question of the AI, the answer, and what is missing in it.
 local function dialog(page, state, at)
   local question, entry = talk.question(state, at), talk.answer(state, at)
   if not entry then
     if at.step and state.keys.reply then
       page:add({ { state.keys.reply, "NewcodeKey", raw = true }, { "  answer in your own words", "NewcodeMuted" } })
+    end
+    if talk.is_open(state, at) then
+      page:blank()
+      page:add({ { "The answer", "NewcodeHeading" } })
+      idea_list(page, state, at)
+    elseif at.step then
+      show_option(page, state, at)
     end
     return
   end
@@ -235,41 +287,29 @@ local function dialog(page, state, at)
     page:add({ { "AI", "NewcodeHeading" } })
     page:add(("You have %d of %d main ideas."):format(#found, #question.ideas))
   end
-  for _, idea in ipairs(question.ideas) do
-    local has = vim.list_contains(found, idea.id)
-    local icon = icons[has and "understood" or "todo"]
-    if has or by_hand then
-      page:add({ { icon[1] .. " ", icon[2] }, { idea.text } }, by_hand and { idea = idea.id, entry = entry } or nil)
-    else
-      -- Never reveal a missing idea, only where it is.
-      local number = idea.step and state.number(idea.step)
-      local where = number and (" Read step %d again."):format(number) or ""
-      page:add(
-        { { "○ ", "NewcodeWarn" }, { "One idea is missing." .. where, "NewcodeWarn" } },
-        number and { page = number + 1 } or nil
-      )
-    end
-  end
+  idea_list(page, state, at)
   if entry.feedback and entry.feedback ~= "" then
     page:blank()
     page:text(entry.feedback)
   end
   local part = (entry.best_found or 0) / #question.ideas
   local title = part == 1 and "✓ Solved" or part >= 0.5 and "Half right" or "Not yet. Try again"
-  reward(
-    page,
-    state,
-    at.step and "question:" .. at.step.id or "final",
-    title,
-    part == 1 and "NewcodeDone" or "NewcodeWarn"
-  )
-  card_of(page, state, at.step and "question:" .. at.step.id or "final")
+  if entry.after_answer then
+    page:blank()
+    page:add({ { "You saw the answer before, so this one does not count.", "NewcodeMuted" } })
+  else
+    reward(page, state, talk.id(at), title, part == 1 and "NewcodeDone" or "NewcodeWarn")
+  end
+  card_of(page, state, talk.id(at))
   if at.step and entry.ai_is_wrong then
     page:heading("Your note: the AI is wrong")
     page:text(entry.ai_is_wrong)
   elseif at.step and entry.compared_by == "ai" and part < 1 then
     page:blank()
     action(page, "The AI is wrong, add a note", { act = "note" })
+  end
+  if at.step then
+    show_option(page, state, at)
   end
 end
 
@@ -319,8 +359,44 @@ local function final_page(page, state, at)
       action(page, "The AI is wrong, add a note", { act = "note" })
     end
   end
+  show_option(page, state, at)
+  action(page, "See the answers of this story", { act = "next" })
+  page:add({
+    { "This never blocks you. After you see an answer, a new one does not change your rating.", "NewcodeMuted" },
+  })
+end
+
+---Every question with the right answer, so no story ends with an open question.
+local function answers_page(page, state)
+  page:add({ { "The answers", "NewcodeTitle" } })
+  for i, at in ipairs(state.pages) do
+    local question = talk.question(state, at)
+    if question then
+      local entry, first = talk.answer(state, at), #page.lines + 2
+      page:blank()
+      local title = at.step and ("%d  %s"):format(i - 1, at.step.title) or "Final question"
+      page:add({ { title, "NewcodeLink" } }, { page = i })
+      page:text(question.ask)
+      page:blank()
+      if entry then
+        page:add({ { "You  ", "NewcodeYou" }, { (entry.answer:gsub("\n", " ")) } })
+      else
+        page:add({ { "You did not answer it.", "NewcodeMuted" } })
+      end
+      if entry and state.waiting[entry] then
+        page:add({ { "… the AI reads your answer", "NewcodeMuted" } })
+      elseif talk.is_open(state, at) or talk.is_complete(state, at) then
+        idea_list(page, state, at, true)
+      else
+        action(page, "Show the answer", { show = i })
+      end
+      if state.last_shown == i then
+        page.shown = { first, #page.lines }
+      end
+    end
+  end
+  page:blank()
   action(page, "Go to approve", { act = "next" })
-  page:add({ { "This never blocks you. Your answer goes in the record.", "NewcodeMuted" } })
 end
 
 local function row(page, name, value, hl)
@@ -387,8 +463,15 @@ local function approve_page(page, state)
   local final = state.story.final_question
   if final then
     local entry = record.final_question
-    local value = entry and ("%d of %d ideas"):format(#(entry.ideas_found or {}), #final.ideas) or "not answered"
+    local found = entry and (entry.after_answer and entry.best_found or #(entry.ideas_found or {}))
+    local value = entry and ("%d of %d ideas"):format(found or 0, #final.ideas) or "not answered"
     row(page, "Final question", value, entry and "NewcodeDone" or "NewcodeWarn")
+  end
+  local seen = #vim.tbl_filter(function(at)
+    return talk.seen(state, at) ~= nil
+  end, talk.pages(state))
+  if seen > 0 then
+    row(page, "Answers seen", ("%d of %d"):format(seen, #talk.pages(state)))
   end
   local summary = cards.summary(state.cards())
   if summary.total > 0 then
@@ -716,7 +799,7 @@ local function position(state, at)
   if at.step then
     return ("Step %d of %d"):format(state.index - 1, #state.steps)
   end
-  return ({ overview = "Start here", final = "Final question", approve = "Last page" })[at.kind]
+  return ({ overview = "Start here", final = "Final question", answers = "Answers", approve = "Last page" })[at.kind]
 end
 
 ---The keys, two in each line.
@@ -757,7 +840,7 @@ end
 
 ---@return table page lines, marks, links (names in the text), targets (by line number), cursor, first_action,
 --- last_action, and the first and last line of the parts `turn`, `reply`, `ask`, `compare`,
---- `review`
+--- `review`, `shown`
 function M.build(state, width)
   local page = M.page(width)
   local at = state.pages[state.index]
@@ -781,6 +864,9 @@ function M.build(state, width)
     step_page(page, state, at.step)
   elseif at.kind == "final" then
     final_page(page, state, at)
+    asked(page, state, at)
+  elseif at.kind == "answers" then
+    answers_page(page, state)
     asked(page, state, at)
   elseif at.kind == "approve" then
     approve_page(page, state)

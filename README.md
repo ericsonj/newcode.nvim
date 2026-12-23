@@ -16,7 +16,8 @@ Works today:
 - Lines where only spaces changed, for example after a formatter, are one short line for each file, not a problem.
 - Your turn: you write the critical code, and its checks run when you save. A step with a failing check cannot be marked as understood, only skipped.
 - Help for your turn grows only when you ask: hints, then gaps to fill, then the AI writes it.
-- Questions: the AI asks you, and you ask the AI. A missing idea is never revealed, only where to read again.
+- Questions: the AI asks you, and you ask the AI. A missing idea is only a hint where to read again, until you ask for the answer.
+- The right answers: in a step after two tries, and for the whole story on a page before approve.
 - The final question, and approve: with a record of what you skipped. It can stage the files, or send the change back to the AI.
 - A card with extra knowledge opens when you solve an exercise. One card of each story is gold. Some days later it comes back with a short question.
 - A rating that grows with the code you write and the questions you answer. A try always costs less than a skip.
@@ -141,6 +142,7 @@ opts = {
     never = {},
   },
   offer_fast = true, -- ask "learn or fast" on the first page. false: always learn
+  answer_after = 2, -- tries before a step can show its answer. 0: at any time. false: only at the end
   game = true, -- the rating. false: nothing about it is shown or saved
   agent = { cmd = "claude", model = "sonnet", timeout = 120000 }, -- false: no AI
   keys = {
@@ -189,6 +191,15 @@ Each exercise of a story has a score: the code you write, and each answer. Your 
 - **You can win points back.** A better answer replaces the old one.
 
 You have one rating for code in each language, and one for technical questions. A solved exercise counts at once. What you skip counts only when you approve.
+
+### The right answers
+
+After two tries, a step can show the answer of its question. `answer_after` changes this number.
+
+The page "Answers", before approve, has all the questions of the story. It shows the answer of each one that you tried. The others wait there until you press `<cr>`.
+
+- When you see an answer, the points you have stay. A new answer does not change them, and does not open the card.
+- Seeing an answer without a try of your own counts as a skip.
 
 ### Discovery cards
 

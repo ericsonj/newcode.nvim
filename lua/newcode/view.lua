@@ -1,5 +1,6 @@
 -- The session: story panel on the left, the real file on the right, in a tab.
 local anchor = require("newcode.anchor")
+local changes = require("newcode.changes")
 local check = require("newcode.check")
 local config = require("newcode.config")
 local game = require("newcode.game")
@@ -8,6 +9,7 @@ local agent = require("newcode.agent")
 local cards = require("newcode.cards")
 local help = require("newcode.help")
 local input = require("newcode.input")
+local links_mod = require("newcode.links")
 local map_mod = require("newcode.map")
 local mode = require("newcode.mode")
 local panel = require("newcode.panel")
@@ -29,6 +31,7 @@ local links = {
   NewcodeHeading = "Function",
   NewcodePath = "Directory",
   NewcodeCode = "Function",
+  NewcodeLink = "Underlined",
   NewcodeMuted = "Comment",
   NewcodeKey = "Special",
   NewcodeDone = "DiagnosticOk",
@@ -85,10 +88,20 @@ local function places(step)
   end, step.code)
 end
 
+---Where a name in the text of a step goes. See links.lua.
+local function find_link(step, name)
+  return links_mod.find(step, name, function(entry)
+    -- One page asks for the same files many times.
+    S.texts[entry.file] = S.texts[entry.file] or lines_of(entry)
+    return S.texts[entry.file]
+  end)
+end
+
 local function render()
+  S.texts = {}
   local width = vim.api.nvim_win_get_width(S.panel_win)
   local page = panel.build(S, width)
-  S.targets = page.targets
+  S.targets, S.links = page.targets, page.links
   vim.bo[S.panel_buf].modifiable = true
   vim.api.nvim_buf_set_lines(S.panel_buf, 0, -1, false, page.lines)
   vim.bo[S.panel_buf].modifiable = false
@@ -171,6 +184,58 @@ local function decorate(buf, file)
   end
 end
 
+---The changes of the file in a buffer, compared with the base of the story.
+local function changes_of(buf)
+  local file, tick = S.buffers[buf], vim.api.nvim_buf_get_changedtick(buf)
+  if not file then
+    return {}
+  end
+  local known = S.changes[buf]
+  if not known or known.tick ~= tick then
+    local old = git.split(S.source.old(file) or "")
+    known = { tick = tick, list = changes.list(old, vim.api.nvim_buf_get_lines(buf, 0, -1, false)) }
+    S.changes[buf] = known
+  end
+  return known.list
+end
+
+---Neovim remembers the bar of a window for each file, so it must go before the file
+---leaves the window. If not, it comes back in your own windows after the story.
+local function clear_bar()
+  if S.bar and vim.api.nvim_win_is_valid(S.code_win) then
+    vim.wo[S.code_win][0].winbar = S.winbar
+  end
+  S.bar = nil
+end
+
+---Above the code: where you are in the changes of this file, and the keys to move.
+local function show_bar()
+  if S.compare then
+    return -- the comparison has its own bar
+  end
+  local list = changes_of(vim.api.nvim_win_get_buf(S.code_win))
+  if #list == 0 then
+    return clear_bar()
+  end
+  local at = changes.at(list, vim.api.nvim_win_get_cursor(S.code_win)[1])
+  local count = at and ("change %d of %d"):format(at, #list) or #list == 1 and "1 change" or #list .. " changes"
+  local text = "%#NewcodeHeading# " .. count
+  local keys = config.options.keys
+  for _, key in ipairs({ { keys.next_change, "next" }, { keys.prev_change, "previous" } }) do
+    if key[1] then
+      text = ("%s%%#NewcodeMuted# · %%#NewcodeKey#%s%%#NewcodeMuted# %s"):format(
+        text,
+        key[1]:gsub("%%", "%%%%"),
+        key[2]
+      )
+    end
+  end
+  if S.bar ~= text then
+    S.bar = text
+    vim.wo[S.code_win][0].winbar = text
+  end
+end
+
 ---Line in the new file where a deleted line used to be.
 local function deleted_at(file, old_line)
   local old, new = git.split(S.source.old(file) or ""), lines_of({ file = file })
@@ -207,8 +272,26 @@ local function deleted_buffer(file)
   return buf
 end
 
+---Put the cursor of the code window on some lines, with all of them on the screen.
+local function look_at(first, last)
+  local buf = vim.api.nvim_win_get_buf(S.code_win)
+  vim.api.nvim_win_set_cursor(S.code_win, { first, 0 })
+  vim.api.nvim_win_call(S.code_win, function()
+    local tall = last - first > vim.api.nvim_win_get_height(0) / 2
+    vim.cmd("normal! " .. (tall and "zt" or "zz"))
+    -- Neovim hides virtual lines above line 1 unless the view asks for them, with
+    -- their exact number.
+    local above = S.above[buf] or 0
+    if above > 0 and vim.fn.line("w0") == 1 then
+      vim.fn.winrestview({ topline = 1, topfill = math.min(above, vim.api.nvim_win_get_height(0) - 1) })
+    end
+  end)
+  show_bar()
+end
+
 ---Open a code entry on the right and put the cursor on it.
-local function show(entry)
+---@param lnum integer? another line of the same file
+local function show(entry, lnum)
   local path = git.path(S.root, entry.file)
   if not path then
     return vim.notify("newcode: file is outside the repository: " .. entry.file, vim.log.levels.ERROR)
@@ -217,6 +300,7 @@ local function show(entry)
     if not S.source.old(entry.file) then
       return vim.notify("newcode: file does not exist: " .. entry.file, vim.log.levels.WARN)
     end
+    clear_bar()
     vim.api.nvim_win_set_buf(S.code_win, deleted_buffer(entry.file))
     local first = anchor.resolve(lines_of({ file = entry.file, side = "old" }), entry)
     return vim.api.nvim_win_set_cursor(S.code_win, { first or 1, 0 })
@@ -224,6 +308,7 @@ local function show(entry)
 
   local current = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(S.code_win))
   if vim.fs.normalize(current) ~= vim.fs.normalize(path) then
+    clear_bar()
     local known = {}
     for _, info in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
       known[info.bufnr] = true
@@ -246,23 +331,14 @@ local function show(entry)
   if not first then
     return vim.notify(("newcode: %s, code %s"):format(entry.file, last), vim.log.levels.WARN)
   end
-  if entry.side == "old" then
+  if lnum then
+    first, last = lnum, lnum
+  elseif entry.side == "old" then
     first = deleted_at(entry.file, first)
     last = first
   end
   local total = vim.api.nvim_buf_line_count(buf)
-  first, last = math.min(math.max(first, 1), total), math.min(last, total)
-  vim.api.nvim_win_set_cursor(S.code_win, { first, 0 })
-  vim.api.nvim_win_call(S.code_win, function()
-    local tall = last - first > vim.api.nvim_win_get_height(0) / 2
-    vim.cmd("normal! " .. (tall and "zt" or "zz"))
-    -- Neovim hides virtual lines above line 1 unless the view asks for them, with
-    -- their exact number.
-    local above = S.above[buf] or 0
-    if above > 0 and vim.fn.line("w0") == 1 then
-      vim.fn.winrestview({ topline = 1, topfill = math.min(above, vim.api.nvim_win_get_height(0) - 1) })
-    end
-  end)
+  look_at(math.min(math.max(first, 1), total), math.min(last, total))
 end
 
 ---Files of the change that git would not commit yet.
@@ -284,6 +360,7 @@ local function close_compare()
   end
   if compare then
     vim.wo[S.code_win][0].winbar = compare.winbar
+    show_bar()
   end
 end
 
@@ -337,6 +414,33 @@ function M.prev()
   if valid() then
     go(S.index - 1)
   end
+end
+
+---Jump to another change of the file on the right. It works from the story too.
+local function jump(back)
+  if not valid() then
+    return
+  end
+  local list = changes_of(vim.api.nvim_win_get_buf(S.code_win))
+  if #list == 0 then
+    return vim.notify("newcode: this file has no changes of the story")
+  end
+  local change = changes.next(list, vim.api.nvim_win_get_cursor(S.code_win)[1], back)
+  if not change then
+    return vim.notify(("newcode: this is the %s change of this file"):format(back and "first" or "last"))
+  end
+  vim.api.nvim_win_call(S.code_win, function()
+    vim.cmd("normal! m'") -- <C-o> brings you back
+  end)
+  look_at(change.first, change.last)
+end
+
+function M.next_change()
+  jump(false)
+end
+
+function M.prev_change()
+  jump(true)
 end
 
 local function save()
@@ -628,7 +732,8 @@ function M.compare()
   local function plain(text)
     return text:gsub("%s+", " ")
   end
-  S.compare = { same = plain(both.developer) == plain(both.ai), winbar = vim.wo[S.code_win].winbar }
+  clear_bar()
+  S.compare = { same = plain(both.developer) == plain(both.ai), winbar = S.winbar }
   if not S.compare.same then
     show(step.code[1])
     local ai = vim.list_slice(both.lines, 1, both.inner)
@@ -1081,7 +1186,39 @@ function M.check()
   end
 end
 
+---The link under the cursor, or the code of the whole line.
+---@return table? entry
+---@return integer? lnum
+local function link_here()
+  local line, col = unpack(vim.api.nvim_win_get_cursor(0))
+  local step = S.pages[S.index].step
+  for _, link in ipairs(step and S.links or {}) do
+    if link.row == line - 1 and col >= link.from and col < link.to then
+      S.texts = {} -- the code can be different since the page was drawn
+      local place = find_link(step, link.name)
+      if place then
+        return place.entry, place.lnum
+      end
+    end
+  end
+  local target = S.targets[line]
+  return target and target.code
+end
+
+---Show the code, and stay in the story.
+local function peek()
+  local entry, lnum = link_here()
+  if entry then
+    show(entry, lnum)
+  end
+end
+
 local function select()
+  local entry, lnum = link_here()
+  if entry then
+    show(entry, lnum)
+    return vim.api.nvim_set_current_win(S.code_win)
+  end
   local target = S.targets[vim.api.nvim_win_get_cursor(0)[1]]
   if not target then
     return
@@ -1119,8 +1256,6 @@ local function select()
     render()
   elseif target.output then
     show_output(target.output)
-  elseif target.code then
-    show(target.code)
   elseif target.problem then
     local problem = target.problem
     show({ file = problem.file })
@@ -1136,6 +1271,8 @@ local function set_keys()
   local actions = {
     next = { M.next, "Next story step" },
     prev = { M.prev, "Previous story step" },
+    next_change = { M.next_change, "Next change in this file" },
+    prev_change = { M.prev_change, "Previous change in this file" },
     done = { M.done, "Mark step understood" },
     skip = { M.skip, "Skip step" },
     undo = { M.undo, "Open step again" },
@@ -1170,6 +1307,7 @@ function M.close()
   if not S then
     return
   end
+  clear_bar()
   local session = S
   session.closed = true
   S = nil
@@ -1223,6 +1361,7 @@ local function create_windows()
   vim.cmd("tab split")
   S.tab = vim.api.nvim_get_current_tabpage()
   S.code_win = vim.api.nvim_get_current_win()
+  S.winbar = vim.api.nvim_get_option_value("winbar", { win = S.code_win, scope = "local" })
   S.panel_buf = vim.api.nvim_create_buf(false, true)
   S.panel_win = vim.api.nvim_open_win(S.panel_buf, false, {
     split = "left",
@@ -1243,6 +1382,7 @@ local function create_windows()
     vim.keymap.set("n", lhs, action, { buffer = S.panel_buf, desc = desc, nowait = true })
   end
   map("<cr>", select, "Open step or code")
+  map("p", peek, "Show the code, stay in the story")
   map("za", select, "Show or hide details")
   map("q", M.close, "Close story")
 end
@@ -1280,6 +1420,29 @@ local function create_autocmds()
       end
     end,
   })
+  vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged", "InsertLeave", "BufEnter" }, {
+    group = S.group,
+    callback = function()
+      if valid() and vim.api.nvim_get_current_win() == S.code_win then
+        show_bar()
+      end
+    end,
+  })
+  -- You can open another file in the code window yourself. Leaving only the window
+  -- looks the same here, so the bar comes back a moment later.
+  vim.api.nvim_create_autocmd("BufLeave", {
+    group = S.group,
+    callback = function()
+      if valid() and vim.api.nvim_get_current_win() == S.code_win and not S.compare then
+        clear_bar()
+        vim.schedule(function()
+          if valid() then
+            show_bar()
+          end
+        end)
+      end
+    end,
+  })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = S.group,
     callback = function()
@@ -1314,6 +1477,9 @@ function M.open(session)
     unstaged = {},
     waiting = {},
     above = {},
+    changes = {},
+    texts = {},
+    links = {},
     errors = {},
     agent = agent.available(),
     game = config.options.game,
@@ -1353,6 +1519,7 @@ function M.open(session)
     keys = config.options.keys,
     targets = {},
     places = places,
+    link = find_link,
   })
   build_pages()
   if game.open(S) then

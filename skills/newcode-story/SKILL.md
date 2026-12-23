@@ -165,6 +165,8 @@ Each exercise has a `card`: the reward that opens when the developer solves it. 
 
 - `from` and `to` are complete lines, copied exactly, with their spaces.
 - `from` must appear once in the file. If it repeats (like `    {` in PHP), use several lines: `"    public function a(): int\n    {"`.
+- `note`: 2 to 6 words that say what this place does, like "saves the answer". Write it in each entry of a step with more than one, so the developer knows where to go.
+- Put names of functions between backticks in `text`: `isBlocked()`. The plugin makes them links to the code of the step.
 - Deleted lines with nothing new beside them need `"side": "old"`.
 - `check` says `Only spaces changed` for lines that need no explanation. But spaces can change what the code does: the indentation in Python or YAML, or a text in quotes. Then explain those lines in a step.
 - Without `from`, the entry is the whole file. Do not use it to hide: a whole file as a detail needs a true summary.

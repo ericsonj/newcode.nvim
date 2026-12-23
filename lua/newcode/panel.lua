@@ -18,18 +18,26 @@ local icons = {
   missing = { "?", "NewcodeWarn" },
 }
 
+local kept_words = { developer = "You kept your version.", ai = "You took the AI version." }
+
 ---@class newcode.Page
 local Page = {}
 Page.__index = Page
 
----Add a line from { text, highlight } parts. `code` in text gets its own color.
+---Add a line from { text, highlight } parts. `code` in text gets its own color, and
+---becomes a link when the `link` function of the part says that it goes somewhere.
 function Page:add(parts, target)
   local line, row = "", #self.lines
   for _, part in ipairs(type(parts) == "string" and { { parts } } or parts) do
     local plain = part.raw
     for i, piece in ipairs(plain and { part[1] } or vim.split(part[1], "`", { plain = true })) do
-      local hl = (not plain and i % 2 == 0) and "NewcodeCode" or part[2] or "NewcodeText"
+      local is_code = not plain and i % 2 == 0
+      local hl = is_code and "NewcodeCode" or part[2] or "NewcodeText"
       if piece ~= "" then
+        if is_code and part.link and part.link(piece) then
+          hl = "NewcodeLink"
+          self.links[#self.links + 1] = { row = row, from = #line, to = #line + #piece, name = piece }
+        end
         self.marks[#self.marks + 1] = { row = row, from = #line, to = #line + #piece, hl = hl }
       end
       line = line .. piece
@@ -39,9 +47,9 @@ function Page:add(parts, target)
   self.targets[#self.lines] = target
 end
 
-function Page:text(text, hl, target)
+function Page:text(text, hl, target, link)
   for line in vim.gsplit(text, "\n", { plain = true }) do
-    self:add({ { line, hl } }, target)
+    self:add({ { line, hl, link = link } }, target)
   end
 end
 
@@ -58,7 +66,7 @@ end
 
 ---An empty page. Other screens use it too, so all text looks the same.
 function M.page(width)
-  return setmetatable({ lines = {}, marks = {}, targets = {}, cursor = 1, width = width }, Page)
+  return setmetatable({ lines = {}, marks = {}, links = {}, targets = {}, cursor = 1, width = width }, Page)
 end
 
 ---The symbols of the cards of a page, at the right side of its line.
@@ -517,8 +525,6 @@ local function overview(page, state)
   end
 end
 
-local kept_words = { developer = "You kept your version.", ai = "You took the AI version." }
-
 ---Your version and the AI version, after your checks pass.
 local function compare(page, state, step, turn)
   if not state.compare then
@@ -633,24 +639,44 @@ local function level(exercise)
   return exercise.level and " · level " .. exercise.level or ""
 end
 
+---Where the code of the step is. Right below the text, so you see at once where to go.
+local function code_list(page, state, step)
+  if #step.code == 0 then
+    return
+  end
+  page:blank()
+  page:add({ { "Code  ", "NewcodeHeading" }, { "<cr> go there   p only show it", "NewcodeMuted", raw = true } })
+  for _, place in ipairs(state.places(step)) do
+    local target = { code = place.entry }
+    page:add({ { place.label, place.error and "NewcodeWarn" or "NewcodeLink", raw = true } }, target)
+    if place.entry.note then
+      page:add({ { "  " .. place.entry.note, "NewcodeMuted" } }, target)
+    end
+  end
+end
+
 local function step_page(page, state, step)
+  local function link(name)
+    return state.link(step, name)
+  end
   page:add({ { step.title, "NewcodeTitle" } })
   if record_mod.state(state.record, step) == "changed" then
     page:add({ { "The AI changed this step. Read it again.", "NewcodeWarn" } })
   end
   page:blank()
-  page:text(step.text)
+  page:text(step.text, nil, nil, link)
+  code_list(page, state, step)
   if step.turn_before and not step.your_turn then
     page:blank()
     page:add({ { "You swapped this turn, so the AI wrote this part.", "NewcodeWarn" } })
   end
   if step.concept then
     page:heading("Concept: " .. step.concept.title)
-    page:text(step.concept.text)
+    page:text(step.concept.text, nil, nil, link)
   end
   if step.your_turn then
     page:heading("Your turn" .. level(step.your_turn))
-    page:text(step.your_turn.goal)
+    page:text(step.your_turn.goal, nil, nil, link)
     if #(step.your_turn.syntax or {}) > 0 then
       page:heading("Syntax, free notes")
       for _, note in ipairs(step.your_turn.syntax) do
@@ -672,12 +698,6 @@ local function step_page(page, state, step)
     page.reply[2] = #page.lines
   end
   asked(page, state, at)
-  if #step.code > 0 then
-    page:heading("Code")
-    for _, place in ipairs(state.places(step)) do
-      page:add({ { place.label, place.error and "NewcodeWarn" or "NewcodePath", raw = true } }, { code = place.entry })
-    end
-  end
 end
 
 ---Short summary when no step is open, or nil.
@@ -704,6 +724,7 @@ local function footer(page, state, at, width)
   local keys = state.keys
   local list = { { keys.next, "next" }, { keys.prev, "previous" } }
   if at.step then
+    vim.list_extend(list, { { keys.next_change, "next change" }, { keys.prev_change, "previous change" } })
     vim.list_extend(list, { { keys.done, "understood" }, { keys.skip, "skip" }, { keys.undo, "open again" } })
     if state.agent and not state.story.hidden then
       list[#list + 1] = { keys.swap, "write this code" }
@@ -734,7 +755,7 @@ local function footer(page, state, at, width)
   end
 end
 
----@return table page lines, marks, targets (by line number), cursor, first_action,
+---@return table page lines, marks, links (names in the text), targets (by line number), cursor, first_action,
 --- last_action, and the first and last line of the parts `turn`, `reply`, `ask`, `compare`,
 --- `review`
 function M.build(state, width)

@@ -11,6 +11,7 @@ Works today:
 - Story on the left, the real file on the right.
 - Each story asks first: learn with exercises, or read it fast.
 - Starts with the global view, then one step at a time.
+- Links from the story to the code: the places of a step, and the names in its text. A bar above the code says which change you see, and the keys to the next one.
 - Compares the story with `git diff`, without AI. Anything the story does not explain is listed.
 - Lines where only spaces changed, for example after a formatter, are one short line for each file, not a problem.
 - Your turn: you write the critical code, and its checks run when you save. A step with a failing check cannot be marked as understood, only skipped.
@@ -99,6 +100,7 @@ The skill tells Claude never to open files that look like secrets, like `.env` o
 |---|---|
 | `<leader>vv` | Open or close the story |
 | `]n` / `[n` | Next / previous step |
+| `]g` / `[g` | Next / previous change in the file on the right |
 | `<leader>vd` | Mark the step as understood and go on |
 | `<leader>vs` | Skip the step. The record says so. |
 | `<leader>vu` | Open the step again |
@@ -109,6 +111,7 @@ The skill tells Claude never to open files that look like secrets, like `.env` o
 | `<leader>vr` | Answer the question of the AI |
 | `<leader>vh` | More help for your turn. The story says what the next help does. |
 | `<cr>` in the story | Open a step, a place in the code, a problem or the output of a check. Choose an action. |
+| `p` in the story | Show the code, but stay in the story |
 | `za` in the story | Show or hide details |
 | `h` `j` `k` `l` on the map | Move. The story and the code follow. |
 | `<cr>` on the map | Open the code of the box |
@@ -143,6 +146,8 @@ opts = {
   keys = {
     next = "]n",
     prev = "[n",
+    next_change = "]g",
+    prev_change = "[g",
     done = "<leader>vd",
     skip = "<leader>vs",
     undo = "<leader>vu",

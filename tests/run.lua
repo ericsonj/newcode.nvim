@@ -223,6 +223,12 @@ test("story: wrong shapes give clear errors and never crash", function()
   )
   has(
     errors(function(s)
+      s.chapters[1].steps[2].code[1].note = 1
+    end),
+    "note must be a string"
+  )
+  has(
+    errors(function(s)
       s.overview.map.edges[1] = "x"
     end),
     "edges[1] must be a table"
@@ -325,7 +331,15 @@ local function at(win)
   return vim.fs.basename(name) .. ":" .. vim.api.nvim_win_get_cursor(win)[1]
 end
 local function press(keys)
-  vim.api.nvim_feedkeys(vim.keycode(keys), "xt", false)
+  -- A key that breaks the plugin only prints its error, and that takes a second. So
+  -- pages turn one at a time, and the first error stops the test.
+  for part in vim.gsplit(keys:gsub("[][]n", "\0%0"), "\0", { plain = true, trimempty = true }) do
+    vim.v.errmsg = ""
+    vim.api.nvim_feedkeys(vim.keycode(part), "xt", false)
+    if vim.v.errmsg:find("E5108", 1, true) then
+      error(vim.v.errmsg, 2)
+    end
+  end
 end
 
 test("view: opens on the global view, next to real code", function()
@@ -1005,6 +1019,9 @@ test("compare: both versions, and the choice goes in the record", function()
   choose(panel, "Take the AI version")
   has(text(code), "failures.set(key, recent)")
   eq("ai", saved_record(dir).turns.decide.kept)
+  press("]n]n]n]n") -- the last page says which version you kept
+  has(text(panel), "You took the AI version.")
+  press("[n[n[n[n")
   eq("developer", saved_record(dir).turns.decide.written_by)
   vim.api.nvim_win_call(code, function()
     vim.cmd("silent write")
@@ -2708,12 +2725,14 @@ test("view: enter in the panel opens a step, a place and details", function()
   eq("login.ts:8", at(code))
   vim.fn.search("login.ts:15")
   press("<CR>")
-  eq("login.ts:15", at(code))
+  eq({ "login.ts:15", code }, { at(code), vim.api.nvim_get_current_win() })
+  vim.api.nvim_set_current_win(panel)
   vim.fn.search("1 detail")
   press("za")
   vim.fn.search("A note")
   press("<CR>")
   eq("note.txt:1", at(code))
+  vim.api.nvim_set_current_win(panel)
   press("q")
   eq(1, #vim.api.nvim_list_tabpages())
 end)
@@ -2788,6 +2807,121 @@ test("view: saving a file checks the story again", function()
   vim.cmd("Newcode check")
   eq(1, #vim.fn.getqflist())
   vim.cmd("Newcode")
+end)
+-- Links and changes -------------------------------------------------------------
+
+---Where a text goes, in a step with one file. Without `to`, the step has the whole file.
+local function link(lines, text, entry)
+  entry = entry or { file = "src/a.lua" }
+  return require("newcode.links").find({ code = { entry } }, text, function()
+    return lines
+  end)
+end
+
+test("links: the definition wins over the places that use the name", function()
+  local lines = { "local a = decide(1)", "function M.decide(x)", "  return x", "end", "decide(2)" }
+  eq(2, (link(lines, "decide()") or {}).lnum)
+  eq(2, (link(lines, "M.decide(x)") or {}).lnum)
+end)
+test("links: a name that is only used once goes there", function()
+  eq(2, (link({ "a()", "b(limit)" }, "limit") or {}).lnum)
+end)
+test("links: a name with two meanings is not a link", function()
+  eq(nil, link({ "x = limit", "y = limit" }, "limit"))
+  eq(nil, link({ "function open()", "end", "function open()", "end" }, "open()"))
+  eq(nil, link({ "nothing" }, "limit"))
+end)
+test("links: only whole words, names and the lines of the step", function()
+  eq(2, (link({ "limits = 1", "limit = 2", "my_limit = 3" }, "limit") or {}).lnum)
+  eq(nil, link({ "a b", "%a+" }, "a b"))
+  eq(nil, link({ "%a+" }, "%a+"))
+  eq(nil, link({ "limit = 1", "other" }, "limit", { file = "src/a.lua", from = "other" }))
+  eq(nil, link({ "limit = 1" }, "limit", { file = "src/a.lua", side = "old" }))
+  local entry = { file = "src/a.lua" }
+  eq({ entry = entry }, link({ "x" }, "a.lua", entry))
+end)
+test("links: enter goes to the name in the text, p only shows it", function()
+  local panel, code = session(demo())
+  press("]n]n]n")
+  vim.api.nvim_win_set_cursor(code, { 1, 0 })
+  vim.api.nvim_set_current_win(panel)
+  vim.fn.search("recordFailure()")
+  press("p")
+  eq({ "rate-limit.ts:5", panel }, { at(code), vim.api.nvim_get_current_win() })
+  vim.api.nvim_win_set_cursor(code, { 1, 0 })
+  press("<CR>")
+  eq({ "rate-limit.ts:5", code }, { at(code), vim.api.nvim_get_current_win() })
+  -- The same line, but not on the name.
+  vim.api.nvim_win_set_cursor(code, { 1, 0 })
+  vim.api.nvim_set_current_win(panel)
+  vim.fn.search("saves the time")
+  press("<CR>")
+  eq({ "rate-limit.ts:1", panel }, { at(code), vim.api.nvim_get_current_win() })
+  vim.cmd("Newcode")
+end)
+test("links: the code of a step is right below its text, with its notes", function()
+  local panel = session(demo())
+  press("]n]n]n]n]n")
+  local shown = text(panel)
+  local first, note = shown:find("src/auth/login.ts:8-", 1, true), shown:find("ask before the password", 1, true)
+  assert(first and note and first < note and note < shown:find("Concept: The key", 1, true), shown)
+  vim.cmd("Newcode")
+end)
+test("changes: first and last lines, also for deleted ones", function()
+  local changes = require("newcode.changes")
+  local list = changes.list({ "a", "b", "c", "d", "e" }, { "a", "B", "B2", "c", "e" })
+  eq({ { first = 2, last = 3 }, { first = 4, last = 4 } }, list)
+  eq({ 1, 1, 2 }, { changes.at(list, 2), changes.at(list, 3), changes.at(list, 4) })
+  eq(nil, changes.at(list, 1))
+  eq({ list[1], list[2] }, { changes.next(list, 1), changes.next(list, 3) })
+  eq(nil, changes.next(list, 4))
+  eq({ list[1], list[1] }, { changes.next(list, 3, true), changes.next(list, 4, true) })
+  eq(nil, changes.next(list, 2, true))
+  eq({ { first = 1, last = 1 } }, changes.list({ "x", "a" }, { "a" }))
+end)
+test("changes: keys go from change to change, and the bar says where you are", function()
+  local panel, code = session(demo())
+  press("]n]n]n]n]n")
+  local function bar()
+    return (vim.wo[code].winbar:gsub("%%#%w+#", ""))
+  end
+  vim.api.nvim_win_set_cursor(code, { 1, 0 }) -- the first change is here
+  local seen = {}
+  notes = {}
+  for _ = 1, 9 do
+    press("]g")
+    seen[#seen + 1] = bar():match("change (%d+ of %d+)")
+    if #notes > 0 then
+      break
+    end
+  end
+  eq({ "2 of 3", "3 of 3", "3 of 3" }, seen)
+  has(notes[1], "last change")
+  has(bar(), "]g next · [g previous")
+  -- From the story, the code moves and you stay where you are.
+  vim.api.nvim_set_current_win(panel)
+  press("[g")
+  has(bar(), "change 2 of 3")
+  eq(panel, vim.api.nvim_get_current_win())
+  vim.cmd("Newcode")
+end)
+test("changes: the bar never stays in your own windows", function()
+  local dir = demo()
+  local _, code = session(dir)
+  press("]n]n]n]n]n")
+  assert(vim.wo[code].winbar ~= "")
+  vim.api.nvim_set_current_win(code)
+  vim.cmd("edit " .. dir .. "/src/http.ts") -- you leave the story yourself
+  eq("", vim.wo[code].winbar)
+  press("[n]n")
+  assert(vim.wo[code].winbar ~= "")
+  vim.cmd("Newcode")
+  vim.cmd("new")
+  for _, file in ipairs({ "src/auth/login.ts", "src/auth/rate-limit.ts", "src/config.ts", "src/http.ts" }) do
+    vim.cmd("edit " .. dir .. "/" .. file)
+    eq({ file, "" }, { file, vim.wo.winbar })
+  end
+  vim.cmd("only")
 end)
 -- Only spaces ------------------------------------------------------------------
 

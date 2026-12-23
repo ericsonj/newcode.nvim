@@ -47,6 +47,7 @@ local function code(errors, owner, path)
     field(errors, entry, "file", "string", at)
     field(errors, entry, "from", "string", at, true)
     field(errors, entry, "to", "string", at, true)
+    field(errors, entry, "note", "string", at, true)
     if entry.side ~= nil and entry.side ~= "old" and entry.side ~= "new" then
       errors[#errors + 1] = at .. 'side must be "old" or "new"'
     end

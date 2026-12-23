@@ -104,9 +104,9 @@
           "text": "The limiter works, but nobody calls it yet. Now `login()` asks `isBlocked()` first. The order matters: a blocked attacker costs one Map lookup, not a slow password hash.\n\nOnly a wrong password counts. A person who logs in correctly never uses up attempts.",
           "concept": { "title": "The key", "text": "IP plus email. One person's typos do not lock out a whole office that shares an IP." },
           "code": [
-            { "file": "src/auth/login.ts", "from": "  const key = `${req.ip}:${req.email}`", "to": "  }" },
-            { "file": "src/auth/login.ts", "from": "    recordFailure(key)", "to": "    throw new HttpError(401, \"Wrong email or password\")" },
-            { "file": "src/auth/login.ts", "from": "import { HttpError } from \"../http.ts\"", "to": "import { isBlocked, recordFailure } from \"./rate-limit.ts\"" }
+            { "file": "src/auth/login.ts", "from": "  const key = `${req.ip}:${req.email}`", "to": "  }", "note": "ask before the password" },
+            { "file": "src/auth/login.ts", "from": "    recordFailure(key)", "to": "    throw new HttpError(401, \"Wrong email or password\")", "note": "count a wrong password" },
+            { "file": "src/auth/login.ts", "from": "import { HttpError } from \"../http.ts\"", "to": "import { isBlocked, recordFailure } from \"./rate-limit.ts\"", "note": "the new functions" }
           ],
           "question": {
             "kind": "technical",

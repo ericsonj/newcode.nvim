@@ -55,6 +55,8 @@ story
 
 ### Code
 
+Names between backticks in `text`, like `isBlocked()`, are links too, when the code of the step has only one place for them. The definition wins over the places that use it.
+
 The story points at code by its text, not by line number. Line numbers break as soon as you write your part.
 
 ```json
@@ -64,6 +66,7 @@ The story points at code by its text, not by line number. Line numbers break as 
 - `from` is the full first line, with its spaces. It must appear once in the file. If it repeats, use several lines: `"    public function a(): int\n    {"`.
 - `to` is the full last line: the first match at or after the end of `from`. Without `to`, the entry is only `from`.
 - Without `from`, it is the whole file. Binary files are always explained this way.
+- `note` says in a few words what this place does. The story shows it below the link.
 - `"side": "old"` points at deleted lines, in the `base` version of the file.
 
 ### Your turn
